@@ -101,6 +101,7 @@ class Config:
     # where the two ONNX models live (downloaded + sha256-checked on first scan if
     # missing); empty -> <storage>/state/models
     faces_models: str = os.getenv("MINIDV_FACES_MODELS", "")
+    faces_performance: bool = os.getenv("MINIDV_FACES_PERFORMANCE", "0") == "1"
     faces_threads: int = int(os.getenv("MINIDV_FACES_THREADS", "1"))
     # per second of video the first frame whose sharpness (variance of the
     # Laplacian) reaches this is analysed; blurrier frames are skipped

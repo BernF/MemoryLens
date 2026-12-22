@@ -372,6 +372,7 @@ with defaults. The ones you're most likely to touch:
 | `MINIDV_FACES` | `1` | `0` turns face recognition off |
 | `MINIDV_FACES_PROTECT_NAMED` | `0` | `1` keeps automatic scans from adding or removing faces on named people |
 | `MINIDV_FACES_SCAN_AT` | `03:00` | daily scan of new scenes (local time); empty = manual only |
+| `MINIDV_FACES_PERFORMANCE` | `0` | Set to `1` to keep the face scan worker at normal priority on Linux. Thread count and CPU limits are separate settings. |
 | `MINIDV_FACES_THREADS` | `1` | CPU threads for the face scan (`2` is about twice as fast) |
 | `MINIDV_FACES_CLUSTER` | `0.24` | how readily faces are grouped (lower = fewer split people, more mixed ones) |
 | `MINIDV_MEDIA_DIRS` | *(empty)* | read-only photo/video folders for the *Photos & videos* tab (as the containers see them) |

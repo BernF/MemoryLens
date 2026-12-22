@@ -328,7 +328,8 @@ def run_scan(config, store, build: dict, log=lambda m: None) -> dict:
     workspace. Raises ScanCancelled when asked to stop; each stage keeps what it
     finished, so the next run continues."""
     from . import face_refine
-    _lower_thread_priority()
+    if not config.faces_performance:
+        _lower_thread_priority()
     started, last_save, last_check = time.monotonic(), 0.0, 0.0
     stats = {"scenes": 0, "faces": 0, "refined": 0, "persons": 0}
 

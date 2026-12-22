@@ -185,3 +185,20 @@ def test_matcher_assigns_within_workspace_only(tmp_path):
     assert m.assign("default", np.array([0, 1, 0], np.float32)) != p1  # different face
     s.face_merge(p1, s.face_person_create("default"))                  # operator edit mid-scan
     assert m.assign("default", e) != p1                                # cache reloaded, p1 is gone
+
+
+@pytest.mark.parametrize("performance", [False, True])
+def test_face_worker_priority_is_opt_in(tmp_path, monkeypatch, performance):
+    from unittest.mock import Mock
+    from minidv_archiver import face_refine
+
+    store = _store(tmp_path)
+    lower = Mock()
+    monkeypatch.setattr(faces, "_lower_thread_priority", lower)
+    monkeypatch.setattr(faces, "pending_scenes", lambda *_: [])
+    monkeypatch.setattr(face_refine, "import_rules", lambda *_: None)
+    cfg = Config(storage=tmp_path, faces_performance=performance)
+    store.enqueue_face_scan("manual")
+    assert faces.run_scan(cfg, store, store.claim_face_scan())["scenes"] == 0
+    assert lower.call_count == (0 if performance else 1)
+    store.close()

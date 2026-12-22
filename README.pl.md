@@ -372,6 +372,7 @@ Wszystko ustawiasz zmiennymi środowiskowymi: w `.env` przy Dockerze albo w
 | `MINIDV_UPSCALE_FACTOR` / `_SCALER` | `2` / `ewa_lanczos4sharpest` | opcja *Wyższa rozdzielczość* |
 | `MINIDV_FACES` | `1` | `0` wyłącza rozpoznawanie twarzy |
 | `MINIDV_FACES_SCAN_AT` | `03:00` | codzienny skan nowych scen (czas lokalny); puste = tylko ręcznie |
+| `MINIDV_FACES_PERFORMANCE` | `0` | Ustaw `1`, aby zachować zwykły priorytet wątku skanowania twarzy w systemie Linux. Liczbę wątków i limity CPU ustawia się osobno. |
 | `MINIDV_FACES_THREADS` | `1` | wątki CPU dla skanu twarzy (`2` ≈ dwa razy szybciej) |
 | `MINIDV_FACES_CLUSTER` | `0.24` | jak chętnie łączyć twarze (niżej = mniej rozbitych osób, więcej pomieszanych) |
 | `MINIDV_MEDIA_DIRS` | *(puste)* | foldery ze zdjęciami i filmami (tylko do odczytu) dla zakładki *Zdjęcia i filmy*, tak jak widzą je kontenery |
