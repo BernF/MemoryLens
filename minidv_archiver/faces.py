@@ -477,8 +477,14 @@ def person_detail(store, person_id: int) -> dict | None:
     p = store.face_person(person_id)
     if not p:
         return None
-    from . import media_library as ml
     tracks = store.face_tracks(person_id)
+    return {**p, "membership": store.membership(p["name"], [t["id"] for t in tracks]),
+            **appearances(store, tracks)}
+
+
+def appearances(store, tracks: list[dict], *, include_times=False) -> dict:
+    """One recording per scene, even when multiple candidates appear in it."""
+    from . import media_library as ml
     docs = {}
     scenes: dict[tuple[str, str], dict] = {}
     for t in tracks:
@@ -511,8 +517,7 @@ def person_detail(store, person_id: int) -> dict | None:
         out.append(s)
     out.sort(key=lambda s: ((s["date"] or "9999"), s["time"] or "", s["tape_id"], s["scene_id"]))
     # each face carries its scene's recording date/time, for the person's timeline
-    return {**p, "membership": store.membership(p["name"], [t["id"] for t in tracks]),
-            "tracks": [{"id": t["id"], "tape_id": t["tape_id"], "scene_id": t["scene_id"],
+    return {"tracks": [{**({"times": t["times"]} if include_times else {}), "id": t["id"], "tape_id": t["tape_id"], "scene_id": t["scene_id"],
                              "quality": t["quality"], "first": min(t["times"]) if t["times"] else 0,
                              "date": scenes[(t["tape_id"], t["scene_id"])]["date"],
                              "time": scenes[(t["tape_id"], t["scene_id"])]["time"]}

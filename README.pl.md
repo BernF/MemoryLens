@@ -167,7 +167,12 @@ Wszystko działa na Twoim własnym Linuksie, bez chmury.
 - **Porządkowanie osób**:
   - grupy (Rodzina, Znajomi, Sąsiedzi, Pozostali albo własne), także dla osób bez imienia;
   - filtr listy po grupie;
-  - sekcja *Do potwierdzenia* z podpowiedziami „to chyba <imię>? ✓ / ✕” jednym kliknięciem;
+  - sekcja *Do potwierdzenia* grupuje propozycje według osoby. Wybierz imię,
+    aby przejrzeć twarze i nagrania. Użyj **✕**, aby wykluczyć pojedyncze
+    wystąpienie. Przed zapisaniem możesz cofnąć wykluczenia w tej samej karcie.
+  - **Tak** zapisuje wykluczenia i przypisuje pozostałe twarze do osoby.
+    Wykluczone twarze pozostają bez nazwy. Jeśli wykluczysz wszystkie,
+    wybierz **Zapisz wykluczenia**.
   - *⤧ Rozwiąż* rozbija grupę różnych osób, a *🗑 Usuń twarze* kasuje posągi i plakaty na zawsze, dla jednej osoby albo wielu naraz.
 - **Własna oś czasu osoby**: jej twarze na osi dat, od pierwszego do ostatniego nagrania.
   - Kliknięcie grupy pozwala przejrzeć, odtworzyć albo usunąć każdą twarz.

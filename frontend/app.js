@@ -1044,7 +1044,7 @@ async function loadPeople(force) {
   renderFaceBar();
   renderSubbar();
   const r = currentRoute();
-  if (r.person) openPerson(r.person); else renderPeople();
+  if (r.person) openPerson(r.person, !!r.review); else renderPeople();
 }
 
 function renderFaceBar() {
@@ -1122,12 +1122,13 @@ function renderPeople() {
     view.innerHTML = selectBar() + groupChips() + `<p class="text-theme-sm text-gray-400">${L(people.groupFilter ? 'people.grp.empty' : 'people.empty')}</p>`;
     return;
   }
-  const sug = (people.suggest || []).filter(inGroupFilter), SUG_SHOWN = 12;
+  // Filters apply to the proposed person, not the unnamed candidate.
+  const targets = new Set(named.map(p => p.id));
+  const sug = (people.suggest || []).filter(p => !people.groupFilter || targets.has(p.suggest.id));
   view.innerHTML = selectBar() + groupChips() +
     (named.length ? head(L('people.named', { n: named.length })) + grid(named) : '')
-    + (sug.length ? head(L('people.sugTitle', { n: sug.length }), `<span class="text-theme-xs text-gray-400">${L('people.sugHint')}</span>`)
-      + `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">${(people.sugAll ? sug : sug.slice(0, SUG_SHOWN)).map(suggestCard).join('')}</div>`
-      + (sug.length > SUG_SHOWN ? `<button id="peopleSugAll" class="${BTN} mt-2">${people.sugAll ? L('people.hideRare') : L('people.sugMore', { n: sug.length - SUG_SHOWN })}</button>` : '') : '')
+    + (sug.length ? head(L('people.sugTitle', { n: sug.reduce((n, p) => n + p.tracks, 0) }), `<span class="text-theme-xs text-gray-400">${L('people.sugHint')}</span>`)
+      + reviewGroups(sug) : '')
     + (often.length || rare.length ? head(L('people.who'), rare.length
         ? `<button id="peopleShowAll" class="${BTN}">${people.showAll ? L('people.hideRare') : L('people.showRare', { n: rare.length })}</button>` : '')
       + grid(people.showAll ? [...often, ...rare] : often)
@@ -1135,38 +1136,123 @@ function renderPeople() {
     + (hidden.length ? head(L('people.hidden', { n: hidden.length })) + grid(hidden) : '');
 }
 
-// "is this <name>?": an unnamed person next to the named one it most likely is
-function suggestCard(p) {
-  const s = p.suggest;
-  return `<div class="flex items-center gap-3 rounded-xl border border-gray-200 p-2 dark:border-gray-800">
-    <button data-go="#osoby/${p.id}" title="${L('people.sugOpen')}">${avatar(p.cover, 'h-14 w-14')}</button>
-    <div class="min-w-0 flex-1">
-      <div class="text-theme-xs text-gray-400">${L('people.sugIs')}</div>
-      <div class="flex items-center gap-1.5">${avatar(s.cover, 'h-7 w-7 shrink-0')}<b class="text-theme-sm leading-tight text-gray-800 dark:text-white/90">${esc(s.name)}?</b></div>
-      <div class="text-[11px] text-gray-400">${L('people.faces', { n: p.tracks })} · ${nRec(p.scenes)}</div>
-    </div>
-    <div class="flex shrink-0 flex-col gap-1">
-      <button data-membership="${p.membership}" data-sugg-yes="${p.id}:${s.id}" class="${BTN_PRIMARY}">${L('people.sugYes')}</button>
-      <button data-sugg-no="${p.id}:${s.id}" class="${BTN}">${L('people.sugNo')}</button>
-    </div>
-  </div>`;
+// Each destination opens one virtual person, with no changes until confirmed.
+function reviewGroups(suggestions) {
+  const groups = new Map();
+  for (const p of suggestions) {
+    const t = p.suggest;
+    if (!groups.has(t.id)) groups.set(t.id, { ...t, faces: 0 });
+    groups.get(t.id).faces += p.tracks;
+  }
+  return `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">${[...groups.values()]
+    .sort((a, b) => a.name.localeCompare(b.name, window.i18n.lang))
+    .map(t => `<button data-go="#osoby/review/${t.id}" class="review-link flex items-center gap-3 rounded-xl border border-gray-200 p-3 text-left hover:border-brand-500 dark:border-gray-800">
+      ${avatar(t.cover, 'h-14 w-14 shrink-0')}
+      <span class="min-w-0 flex-1"><b class="block truncate text-theme-sm dark:text-gray-200">${esc(t.name)}</b>
+        <span class="text-theme-xs text-gray-500 dark:text-gray-400">${L('people.faces', { n: t.faces })}</span></span>
+      <span aria-hidden="true" class="text-gray-400">›</span>
+    </button>`).join('')}</div>`;
 }
 
-async function openPerson(id) {
+function reviewHeader(p) {
+  const n = p.tracks.length, removed = p.review.excluded.size;
+  return `<div class="flex flex-wrap items-center gap-3">
+    <div class="review-prompt inline-flex flex-wrap items-center gap-2 rounded-xl border border-brand-500/40 bg-brand-50/60 px-3 py-1.5 text-theme-sm text-gray-800 dark:bg-brand-500/[0.08] dark:text-gray-200">
+      ${L('people.sugIs')} ${avatar(p.cover, 'h-7 w-7')} <b>${esc(p.name)}?</b>
+      <button id="reviewApprove" class="${BTN_PRIMARY}">${L(n ? 'people.sugYes' : 'people.saveExclusions')}</button>
+    </div>
+    <span class="text-theme-xs text-gray-500 dark:text-gray-400">${L('people.faces', { n })} · ${nRec(p.scenes.length)}</span>
+    ${removed ? `<button id="reviewUndo" class="${BTN}">${L('people.undoExclusion', { n: removed })}</button>` : ''}
+  </div>
+  <p class="mt-2 text-theme-xs text-gray-500 dark:text-gray-400">${L('people.reviewHint')}</p>`;
+}
+
+// Use timestamps from the remaining tracks only. Match faces.segments on the server.
+function reviewSegments(times) {
+  const spans = [];
+  for (const t of times.sort((a, b) => a - b)) {
+    const last = spans[spans.length - 1];
+    if (last && t <= last[1] + 2) last[1] = t;
+    else spans.push([t, t]);
+  }
+  return spans;
+}
+
+function renderReview(review) {
+  const { data, excluded } = review;
+  const tracks = data.tracks.filter(t => !excluded.has(t.id));
+  const kept = new Map(tracks.map(t => [t.id, t.times]));
+  const scenes = data.scenes.flatMap(sc => {
+    const ids = sc.tracks.filter(id => kept.has(id));
+    return ids.length ? [{ ...sc, tracks: ids, segments: reviewSegments(ids.flatMap(id => kept.get(id))) }] : [];
+  });
+  people.person = { ...data, tracks, scenes, review };
+  renderPerson();
+}
+
+function editReview(review, id) {
+  if (id == null) review.excluded.delete([...review.excluded].pop());
+  else review.excluded.add(id);
+  try { sessionStorage.setItem(review.key, JSON.stringify([...review.excluded])); } catch (_) {}
+  closeTlSlot();
+  renderReview(review);
+}
+
+async function saveReview(p, button) {
+  const { data, excluded, key } = p.review;
+  const n = p.tracks.length;
+  if (!confirm(L(n ? 'people.confirmReview' : 'people.confirmExcludeOnly',
+                 { n, removed: excluded.size, name: p.name }))) return;
   const view = $('#peopleView');
-  if (!people.person || people.person.id !== id) view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('loading')}</p>`;
+  button.disabled = true;
+  view.inert = true;
+  try {
+    await postJSON(`/api/persons/${p.id}/approve-all`, {
+      cards: data.cards, target_version: data.target_version, excluded: [...excluded]
+    });
+    try { sessionStorage.removeItem(key); } catch (_) {}
+    people.list = null;
+    if (currentRoute().review && currentRoute().person === p.id) go('#osoby');
+  } finally {
+    button.disabled = false;
+    view.inert = false;
+  }
+}
+
+async function openPerson(id, review = false) {
+  const view = $('#peopleView'), ws = currentWorkspace;
+  const active = () => currentWorkspace === ws && currentRoute().person === id && !!currentRoute().review === review;
+  const changed = !people.person || people.person.id !== id || !!people.person.review !== review;
+  if (changed) {
+    people.tlRange = null; people.tlOpenSlot = null; people.merging = false;
+    view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('loading')}</p>`;
+  }
   let p;
-  try { p = await api(`/api/persons/${id}`); }
-  catch (e) { view.innerHTML = `<p class="text-error-500">${e.message}</p>`; return; }
-  if (currentRoute().person !== id) return;
-  if (!people.person || people.person.id !== id) { people.tlRange = null; people.tlOpenSlot = null; }
+  try { p = await api(`/api/persons/${id}${review ? '/review' + wsQS() : ''}`); }
+  catch (e) { if (active()) view.innerHTML = `<p class="text-error-500">${esc(e.message)}</p>`; return; }
+  if (!active()) return;
+  if (review && !p.tracks.length) {
+    people.list = null; people.person = null;
+    view.innerHTML = `<p>${L('people.reviewEmpty')}</p>`;
+    return;
+  }
   // full scene records for the modal player (same source as Kasety / timeline)
   const tapeIds = [...new Set(p.scenes.filter(s => !s.media).map(s => s.tape_id))];
   await Promise.all(tapeIds.filter(t => !scenesCache[t]).map(async t => {
     try { scenesCache[t] = await api(`/api/tapes/${encodeURIComponent(t)}/scenes`); } catch (_) { scenesCache[t] = []; }
   }));
-  people.person = p;
-  renderPerson();
+  if (!active()) return;
+  if (review) {
+    const key = `face-review:${ws}:${id}:${p.target_version}`;
+    const present = new Set(p.tracks.map(t => t.id));
+    let saved = [];
+    try { saved = JSON.parse(sessionStorage.getItem(key) || '[]').filter(t => present.has(t)); } catch (_) {}
+    renderReview({ data: p, key, excluded: new Set(saved) });
+  } else {
+    people.person = p;
+    renderPerson();
+  }
+  if (changed) view.closest('.overflow-y-auto')?.scrollTo({ top: 0 });
 }
 
 let personItems = [];                 // [{tapeId, s}] for the modal's prev/next, one per scene of this person
@@ -1177,7 +1263,7 @@ function renderPerson() {
     : ({ tapeId: sc.tape_id,
       s: (scenesCache[sc.tape_id] || []).find(x => x.scene_id === sc.scene_id) || { scene_id: sc.scene_id, scene_index: sc.scene_index } }));
   const others = (people.list || []).filter(o => o.id !== p.id);
-  view.innerHTML = `
+  const header = p.review ? reviewHeader(p) : `
     <div class="flex flex-wrap items-center gap-4">
       ${avatar(cover, 'h-24 w-24')}
       <div class="min-w-0">
@@ -1186,7 +1272,7 @@ function renderPerson() {
         ${p.suggest ? `<div class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-brand-500/40 bg-brand-50/60 px-3 py-1.5 text-theme-sm dark:bg-brand-500/[0.08]">
           ${L('people.sugIs')} ${avatar(p.suggest.cover, 'h-7 w-7')} <b class="text-gray-800 dark:text-white/90">${esc(p.suggest.name)}</b>?
           <button data-membership="${p.membership}" data-sugg-yes="${p.id}:${p.suggest.id}" class="${BTN_PRIMARY}">${L('people.sugYes')}</button>
-          <button data-sugg-no="${p.id}:${p.suggest.id}" class="${BTN}">${L('people.sugNo')}</button>
+          <button data-sugg-no="${p.id}:${p.suggest.id}" class="${BTN}">${L('people.notThis')}</button>
         </div>` : ''}
         <div class="mt-2 flex flex-wrap items-center gap-2">
           <button id="personName" class="${p.name ? BTN : BTN_PRIMARY}">${p.name ? L('people.rename') : L('people.addName')}</button>
@@ -1213,7 +1299,8 @@ function renderPerson() {
             <span class="max-w-full truncate text-theme-xs ${o.name ? 'text-gray-800 dark:text-white/90' : 'text-gray-400'}">${o.name ? esc(o.name) : nRec(o.scenes)}</span>
           </button>`).join('') || `<p class="text-theme-xs text-gray-400">${L('people.noOthers')}</p>`}</div>
       </div>` : ''}
-    <div id="personFilms" class="mt-6"></div>
+    <div id="personFilms" class="mt-6"></div>`;
+  view.innerHTML = header + `
     <div id="personTl" class="mt-6"></div>
     <h4 class="mb-2 mt-6 text-theme-sm font-semibold text-gray-700 dark:text-gray-200">${L('people.faces', { n: p.tracks.length })}</h4>
     <p class="mb-2 text-theme-xs text-gray-400">${L('people.facesHint')}</p>
@@ -1221,7 +1308,7 @@ function renderPerson() {
       `${a.date || '9999'}${a.time || ''}${String(a.first).padStart(6, '0')}`.localeCompare(`${b.date || '9999'}${b.time || ''}${String(b.first).padStart(6, '0')}`)).map(t => `
       <div class="relative">
         <button data-face-seek="${t.id}" title="${t.date ? fmtDay(t.date) + ' · ' : ''}${t.tape_id === MEDIA ? '' : esc(t.tape_id) + ' · ' + mmss(t.first)}">${avatar(t.id, 'h-16 w-16')}</button>
-        ${p.tracks.length > 1 ? `<button data-face-out="${t.id}" title="${L('people.notThis')}" class="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-gray-800 text-[11px] text-white hover:bg-error-500">✕</button>` : ''}
+        ${(p.review || p.tracks.length > 1) ? `<button data-face-out="${t.id}" title="${L('people.notThis')}" class="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-gray-800 text-[11px] text-white hover:bg-error-500">✕</button>` : ''}
       </div>`).join('')}</div>
     <h4 class="mb-2 mt-6 text-theme-sm font-semibold text-gray-700 dark:text-gray-200">${L('people.recordings')}</h4>
     <div class="grid gap-3">${p.scenes.map((sc, i) => `
@@ -1246,6 +1333,7 @@ function renderPerson() {
         </div>
       </div>`).join('')}</div>`;
   renderPersonTimeline();
+  if (p.review) return;
   if (films.pid !== p.id) { films.pid = p.id; films.list = []; films.open = false; films.changing = null; loadFilms(); }
   else renderFilms();
 }
@@ -1463,7 +1551,7 @@ function renderPersonTimeline() {
   const slots = Array.from({ length: n }, () => []);
   shown.forEach(t => slots[Math.min(n - 1, Math.max(0, Math.floor((t.at - a) / (b - a) * n)))].push(t));
   const AXIS = 66;                                   // y of the line; rows above (0) and below (AXIS + 22)
-  const canRemove = p.tracks.length > 1;
+  const canRemove = p.review || p.tracks.length > 1;
   const thumbs = slots.map((s, i) => {
     if (!s.length) return '';
     const t = s[0], cx = x0 + (i + 0.5) * inner / n, up = i % 2 === 0, top = up ? 0 : AXIS + 22;
@@ -1534,7 +1622,7 @@ function openTlSlot(key) {
   const btn = host && host.querySelector(key === 'undated' ? '[data-tl-undated]' : `[data-slot="${key}"]`);
   if (!btn || !faces.length) return closeTlSlot();
   people.tlOpenSlot = { slot: key, width: host.clientWidth };
-  const list = [...faces].sort((u, v) => u.at - v.at), canRemove = people.person.tracks.length > 1;
+  const list = [...faces].sort((u, v) => u.at - v.at), canRemove = people.person.review || people.person.tracks.length > 1;
   const range = key === 'undated' ? L('people.tlNoDate')
     : list[0].date === list[list.length - 1].date ? fmtDay(list[0].date)
     : `${fmtDay(list[0].date)} – ${fmtDay(list[list.length - 1].date)}`;
@@ -1607,7 +1695,6 @@ $('#faceBar').addEventListener('click', e => {
 $('#peopleView').addEventListener('click', e => {
   const nav = e.target.closest('[data-go]'); if (nav) { go(nav.dataset.go); return; }
   if (e.target.id === 'peopleShowAll') { people.showAll = !people.showAll; renderPeople(); return; }
-  if (e.target.id === 'peopleSugAll') { people.sugAll = !people.sugAll; renderPeople(); return; }
   if (e.target.id === 'peopleSelect') { people.selecting = true; people.sel = new Set(); renderPeople(); return; }
   if (e.target.id === 'peopleSelCancel') { people.selecting = false; people.sel = new Set(); renderPeople(); return; }
   const sp = e.target.closest('[data-sel-person]');
@@ -1624,6 +1711,13 @@ $('#peopleView').addEventListener('click', e => {
   }
   const gf = e.target.closest('[data-group-filter]');
   if (gf) { people.groupFilter = gf.dataset.groupFilter; renderPeople(); return; }
+  const review = people.person?.review;
+  if (e.target.id === 'reviewApprove' && review) {
+    const button = e.target;
+    personAction(() => saveReview(people.person, button));
+    return;
+  }
+  if (e.target.id === 'reviewUndo' && review) { editReview(review); return; }
   const yes = e.target.closest('[data-sugg-yes]'), no = e.target.closest('[data-sugg-no]');
   if (yes || no) {
     const [pid, other] = (yes || no).dataset[yes ? 'suggYes' : 'suggNo'].split(':').map(Number);
@@ -1706,6 +1800,7 @@ $('#peopleView').addEventListener('click', e => {
   if ($('#personTlPop') && !e.target.closest('#personTlPop')) closeTlSlot();   // click outside closes it
   const out = e.target.closest('[data-face-out]');
   if (out) {
+    if (review) { editReview(review, +out.dataset.faceOut); return; }
     if (!confirm(L('people.confirmNotThis'))) return;
     personAction(async () => { await postJSON(`/api/faces/tracks/${out.dataset.faceOut}/move`, { person_id: null }); people.list = null; await loadPeople(true); });
     return;
@@ -2123,6 +2218,9 @@ function currentRoute() {
   const section = SECTIONS.includes(parts[0]) ? parts[0] : 'pulpit';
   const r = { section, tape: null, scene: null, year: null, month: null, person: null, album: null };
   if (section === 'media' && parts.length > 1 && parts[1]) r.album = parts.slice(1).join('/');
+  if (section === 'osoby' && parts[1] === 'review' && /^\d+$/.test(parts[2])) {
+    r.person = +parts[2]; r.review = true;
+  }
   if (section === 'osoby' && /^\d+$/.test(parts[1] || '')) r.person = +parts[1];
   if (section === 'kasety' && parts[1]) { r.tape = parts[1]; r.scene = parts[2] || null; }
   if (section === 'timeline' && /^\d{4}$/.test(parts[1] || '')) { r.year = +parts[1]; if (/^\d{1,2}$/.test(parts[2] || '')) r.month = +parts[2]; }

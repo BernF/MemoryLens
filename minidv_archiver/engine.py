@@ -677,6 +677,51 @@ class Engine:
         self.store.face_reject_pair(person_id, other_id)
         return {"person": person_id, "not": other_id}
 
+    def suggestion_review(self, target: int, workspace: str | None) -> dict:
+        ws = workspace or "default"
+        named = self.store.face_person(target)
+        if not named or named["workspace"] != ws or not named["name"] or named["hidden"]:
+            raise FileNotFoundError("This person is no longer available.")
+        known = self.store.face_tracks(target)
+        expected = self.store.membership(named["name"], [t["id"] for t in known])
+        cover = max(known, key=lambda t: t["quality"], default=None)
+        cards, tracks = [], []
+        for p in self.face_suggestions(ws):
+            if p["suggest"]["id"] != target:
+                continue
+            group = self.store.face_tracks(p["id"])
+            if self.store.membership(None, [t["id"] for t in group]) != p["membership"]:
+                raise ValueError("Suggestions changed. Refresh and try again.")
+            cards.append({"id": p["id"], "membership": p["membership"]})
+            tracks.extend(group)
+        return {"id": target, "name": named["name"], "cover": cover["id"] if cover else None,
+                "cards": cards, "target_version": expected, **faces.appearances(self.store, tracks, include_times=True)}
+
+    def approve_suggestions(self, target: int, body: dict) -> dict:
+        from . import face_refine
+        cards = body.get("cards") if isinstance(body, dict) else None
+        if not isinstance(cards, list) or not cards or not all(
+                isinstance(c, dict) and type(c.get("id")) is int and isinstance(c.get("membership"), str)
+                for c in cards):
+            raise ValueError("Expected a list of reviewed suggestions.")
+        sources = {c["id"]: c["membership"] for c in cards}
+        if len(sources) != len(cards) or target in sources:
+            raise ValueError("Invalid suggestion list.")
+
+        excluded = body.get("excluded", [])
+        if not isinstance(excluded, list) or not all(type(i) is int for i in excluded) or len(set(excluded)) != len(excluded):
+            raise ValueError("Invalid excluded faces.")
+
+        def review(workspace, people):
+            # Recompute from the transaction snapshot, bypassing the display cache.
+            return face_refine.suggest_names(
+                self.store.face_workspace_tracks(workspace), people, self.store.face_feedback(),
+                core_frontal=self.config.faces_core_frontal, min_score=self.config.faces_suggest_t,
+                margin=self.config.faces_suggest_margin)
+
+        return self.store.face_approve_suggestions(
+            target, body.get("target_version"), sources, review, faces.recompute_person, set(excluded))
+
     def merge_persons(self, src: int, dst: int, *, source_version=None, target_version=None) -> dict:
         if src == dst:
             raise ValueError("to ta sama osoba")

@@ -733,16 +733,69 @@ class JobStore:
                 raise ValueError("nie można łączyć osób z różnych workspace")
             self._check_membership(src, a[1], source_version)
             self._check_membership(dst, b[1], target_version)
-            ca, cb = self._anchor(src), self._anchor(dst)
-            if ca and cb:
-                self._feedback("same", ca, cb)
-            self._conn.execute("UPDATE face_tracks SET person_id=? WHERE person_id=?", (dst, src))
+            self._merge_tracks(src, dst)
             if not b[1] and a[1]:
                 self._conn.execute("UPDATE face_persons SET name=? WHERE id=?", (a[1], dst))
             if not b[2] and a[2]:
                 self._conn.execute("UPDATE face_persons SET grp=? WHERE id=?", (a[2], dst))
-            self._conn.execute("DELETE FROM face_persons WHERE id=?", (src,))
             self._bump_faces_gen()
+
+    def _merge_tracks(self, src, dst):
+        """Move tracks and preserve manual feedback inside the caller's transaction."""
+        ca, cb = self._anchor(src), self._anchor(dst)
+        if ca and cb:
+            self._feedback("same", ca, cb)
+        self._conn.execute("UPDATE face_tracks SET person_id=? WHERE person_id=?", (dst, src))
+        self._conn.execute("DELETE FROM face_persons WHERE id=?", (src,))
+
+    def face_approve_suggestions(self, dst, version, sources, review, refresh, excluded):
+        """Recheck one complete suggestion queue and apply all cards or none."""
+        changed = "Suggestions changed. Refresh and review this person again."
+        with self._lock, self._immediate():
+            target = self.face_person(dst)
+            if not target or not target["name"] or target["hidden"]:
+                raise ValueError(changed)
+            people = self.face_persons(target["workspace"])
+            by_id = {p["id"]: p for p in people}
+            if by_id[dst]["membership"] != version:
+                raise ValueError(changed)
+            suggestions = review(target["workspace"], people)
+            current = {pid: by_id[pid]["membership"] for pid, match in suggestions.items()
+                       if match["id"] == dst}
+            if not current or current != sources:
+                raise ValueError(changed)
+            anchor = self._anchor(dst)
+            if not anchor:
+                raise ValueError(changed)
+            pending = set(excluded)
+            approved = count = 0
+            for src in current:
+                ids = {t["id"] for t in self.face_tracks(src)}
+                rejected = ids & excluded
+                pending -= rejected
+                for tid in rejected:
+                    self._feedback("diff", tid, anchor)
+                if rejected == ids:
+                    continue
+                approved += 1
+                count += len(ids - rejected)
+                if not rejected:
+                    self._merge_tracks(src, dst)
+                    self.memories_move(src, dst)
+                else:
+                    # Only move accepted tracks. The excluded ones keep their unnamed identity.
+                    accepted = ids - rejected
+                    self._feedback("same", min(accepted), anchor)
+                    self._conn.executemany("UPDATE face_tracks SET person_id=? WHERE id=?",
+                                           [(dst, tid) for tid in accepted])
+                    self._anchor(src)
+                    refresh(self, src)
+            if pending:
+                raise ValueError(changed)
+            if count:
+                refresh(self, dst)
+            self._bump_faces_gen()
+            return {"id": dst, "approved": approved, "faces": count}
 
     def face_move_track(self, track_id: int, person_id: int | None) -> tuple[int, int]:
         """Move one track to another person of its workspace, or (person_id=None)

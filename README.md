@@ -144,9 +144,7 @@ involved.
   Look for **Named people protected** on the People page. Scans and regrouping
   leave named assignments intact. A scene containing a protected face is
   skipped when a new model would otherwise replace its detections.
-  In **To confirm**, open the suggested group to review it before choosing
-  **Yes**. Approval adds the entire group. If either group has changed,
-  refresh and review again. You can still move or remove faces manually.
+  You can still move or remove faces manually.
 - **Two passes.**
   1. A fast scan of new scenes (OpenCV YuNet + SFace). For each second of video it
      analyses the first frame that isn't blurred.
@@ -167,7 +165,13 @@ involved.
 - **Organise people**:
   - put people in groups (Family, Friends, Neighbours, Others, or your own), even without a name;
   - filter the list by group;
-  - *To confirm* offers one-click "is this <name>? ✓ / ✕" suggestions for faces that look like someone you've named;
+  - **To confirm** groups suggested appearances by person. Open a name to
+    preview faces and recordings. Use **✕** to exclude an appearance. You can
+    undo exclusions in the same tab before saving.
+  - **Yes** saves the exclusions and adds all remaining appearances to that
+    person. Excluded appearances stay unnamed. If you exclude everything,
+    choose **Save exclusions**. If the suggestions change during review,
+    refresh and review them again before saving.
   - *⤧ Dissolve* breaks up a group of different people, and *🗑 Delete faces* removes statues and posters for good, one person or many at once.
 - **A person's own timeline**: their faces on a date axis, scaled from the first to the last recording.
   - Tap a cluster to review, play or remove each face.

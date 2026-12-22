@@ -95,3 +95,108 @@ def test_reject_stale_or_invalid_regrouping(engine):
         assert not s.face_apply_clusters("default", s.faces_gen(), [{"person_id": dest, "tracks": [track]}])
     assert s.face_track(a)["person_id"] == pid
     assert s.face_track(b)["person_id"] == src
+
+
+def queue(app):
+    s = app.store
+    pid, _ = add(s, 1)
+    name(app, pid)
+    a, _ = add(s, 2)
+    add(s, 3, a)
+    b, _ = add(s, 4)
+    cards = [{"id": p, "membership": version(app, p)} for p in (a, b)]
+    return pid, {"target_version": version(app, pid), "cards": cards}
+
+
+def test_approve_all_one_person(engine):
+    target, payload = queue(engine)
+    result = engine.approve_suggestions(target, payload)
+    assert result == {"id": target, "faces": 3, "approved": 2}
+    assert len(engine.store.face_tracks(target)) == 4
+    assert len(engine.persons("default")) == 1
+    with pytest.raises(ValueError):
+        engine.approve_suggestions(target, payload)
+
+
+@pytest.mark.parametrize("change", ["new", "rejected", "duplicate", "missing", "membership", "renamed", "hidden"])
+def test_approve_all_refuses_changed_review(engine, change):
+    target, payload = queue(engine)
+    cards = payload["cards"]
+    other = cards[-1]["id"]
+    if change == "new":
+        add(engine.store, 5)
+    elif change == "rejected":
+        engine.reject_suggestion(other, target)
+    elif change == "duplicate":
+        cards.append(cards[-1])
+    elif change == "missing":
+        cards.pop()
+    elif change == "membership":
+        add(engine.store, 5, other)
+    elif change == "hidden":
+        engine.update_person(other, hidden=True)
+    elif change == "renamed":
+        engine.update_person(target, name="Pat", membership=version(engine, target))
+    before = engine.persons("default")
+    with pytest.raises(ValueError):
+        engine.approve_suggestions(target, payload)
+    assert engine.persons("default") == before
+
+
+def test_approve_all_rolls_back_failed_refresh(engine, monkeypatch):
+    target, payload = queue(engine)
+    before = engine.persons("default")
+
+    def fail(store, pid):
+        assert len(store.face_tracks(pid)) == 4
+        raise RuntimeError("simulated failure")
+
+    monkeypatch.setattr(faces, "recompute_person", fail)
+    with pytest.raises(RuntimeError, match="simulated failure"):
+        engine.approve_suggestions(target, payload)
+    assert engine.persons("default") == before
+    assert engine.store.face_feedback() == []
+
+
+def test_review_excludes_one_appearance_from_a_mixed_suggestion(engine):
+    target, payload = queue(engine)
+    src = payload["cards"][0]["id"]
+    bad, good = engine.store.face_tracks(src)
+    before = engine.persons("default")
+    data = engine.suggestion_review(target, "default")
+    assert before == engine.persons("default")
+    assert len(data["tracks"]) == len(data["scenes"]) == 3
+    assert all(t["times"] == [1] for t in data["tracks"])
+    assert all(t["scene_id"] != "1" for t in data["tracks"])
+    with pytest.raises(FileNotFoundError):
+        engine.suggestion_review(target, "other")
+    data["excluded"] = [bad["id"]]
+    assert engine.approve_suggestions(target, data)["faces"] == 2
+    assert engine.store.face_track(bad["id"])["person_id"] == src
+    assert engine.store.face_track(good["id"])["person_id"] == target
+    assert engine.store.face_person(src)["name"] is None
+    assert not engine.suggestion_review(target, "default")["tracks"]
+
+
+def test_review_reject_everything_and_invalid_track_rollback(engine):
+    target, _ = queue(engine)
+    before = engine.persons("default")
+    data = engine.suggestion_review(target, "default")
+    with pytest.raises(ValueError):
+        engine.approve_suggestions(target, dict(data, excluded=[engine.store.face_tracks(target)[0]["id"]]))
+    assert engine.persons("default") == before
+    assert not engine.store.face_feedback()
+    data["excluded"] = [t["id"] for t in data["tracks"]]
+    assert engine.approve_suggestions(target, data)["faces"] == 0
+    assert not engine.face_suggestions("default")
+    assert engine.persons("default") == before
+
+
+def test_review_combines_one_recording_without_losing_preview_times(engine):
+    data = faces.appearances(engine.store, [
+        dict(id=i, tape_id="@media", scene_id="3", times=ts, quality=1)
+        for i, ts in [(1, [2, 3]), (2, [7, 12])]], include_times=True)
+    scene, = data["scenes"]
+    assert scene["tracks"] == [1, 2]
+    assert scene["segments"] == [[2, 3], [7, 7], [12, 12]]
+    assert data["tracks"][1]["first"] == 7

@@ -197,6 +197,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json({"error": "not found"}, 404)
                 return self.send_file(target, inline="dl" not in query)
             parts = path.strip("/").split("/")
+            if len(parts) == 4 and parts[:2] == ["api", "persons"] and parts[2].isdigit() and parts[3] == "review":
+                try:
+                    return self.json(ENGINE.suggestion_review(int(parts[2]), workspace))
+                except (FileNotFoundError, ValueError) as exc:
+                    return self.json({"error": str(exc)}, 409)
             if len(parts) == 3 and parts[:2] == ["api", "persons"] and parts[2].isdigit():
                 try:
                     return self.json(ENGINE.person(int(parts[2])))
@@ -369,6 +374,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(other, int):
                     return self.json({"error": "brak osoby"}, 400)
                 return self.json(ENGINE.reject_suggestion(int(cparts[2]), other))
+            if len(cparts) == 4 and cparts[:2] == ["api", "persons"] and cparts[2].isdigit() and cparts[3] == "approve-all":
+                return self.json(ENGINE.approve_suggestions(int(cparts[2]), self.body()))
             if len(cparts) == 4 and cparts[:2] == ["api", "persons"] and cparts[2].isdigit() and cparts[3] == "merge":
                 b = self.body()
                 into = b.get("into")
