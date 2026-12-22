@@ -76,3 +76,59 @@ def test_missing_refinement_stays_pending(tmp_path, monkeypatch):
     monkeypatch.setattr(face_refine, "ArcFace", Mock())
     assert face_refine.run_refine(cfg, store, Mock(), Mock(), Mock(), Mock()) == 0
     store.face_save_refined.assert_not_called()
+
+
+def test_thumbnail_queue_resumes_across_pages_without_rescanning(tmp_path, monkeypatch):
+    from minidv_archiver.engine import Engine
+
+    cfg = Config(storage=tmp_path / "st", media_dirs=str(tmp_path), media_remove_missing=False,
+                 media_split_min_s=0)
+    app = Engine(cfg, role="api")
+    store = app.store
+    for i in range(1003):
+        store.media_seen(str(tmp_path / f"{i}.jpg"), album="test", name=f"{i}.jpg", kind="photo",
+                         size=1, mtime=1, workspace="default")
+    calls = []
+
+    def thumbnail(config, row):
+        calls.append(row["name"])
+        return {"status": "ready"}
+
+    monkeypatch.setattr(ml, "_process_photo", thumbnail)
+    assert ml.process_pending(cfg, store, budget_s=0) == 0
+    assert not calls
+    # Simulate one completed record before a restart.
+    store.media_update(store.media_pending(limit=1)[0]["id"], status="ready")
+    progress = []
+    monkeypatch.setattr(app, "_media_report", lambda stage, done, total, name: progress.append((done, total)))
+
+    discover = Mock(return_value={"removed": []})
+    monkeypatch.setattr(ml, "scan", discover)
+    app._media_pass(first_pass=True)
+    discover.assert_not_called()
+    app._media_pass()
+    discover.assert_called_once_with(cfg, store)
+    assert calls == [f"{i}.jpg" for i in range(1, 1003)]
+    assert progress == [(i, 1002) for i in range(1002)]
+    assert store.media_counts()["ready"] == 1003
+    store.close()
+
+
+def test_unavailable_items_do_not_block_later_pages(tmp_path, monkeypatch):
+    cfg = Config(storage=tmp_path / "st", media_dirs=str(tmp_path), media_remove_missing=False)
+    cfg.ensure_dirs()
+    store = JobStore(cfg.state / "jobs.db")
+    for i in range(501):
+        store.media_seen(str(tmp_path / f"{i}.jpg"), album="test", name=f"{i}.jpg", kind="photo",
+                         size=1, mtime=1, workspace="default")
+
+    def thumbnail(config, row):
+        if row["name"] != "500.jpg":
+            raise FileNotFoundError
+        return {"status": "ready"}
+
+    monkeypatch.setattr(ml, "_process_photo", thumbnail)
+    assert ml.process_pending(cfg, store) == 1
+    assert store.media_counts()["new"] == 500
+    assert store.media_counts()["error"] == 0
+    store.close()

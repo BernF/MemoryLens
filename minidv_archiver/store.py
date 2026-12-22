@@ -1142,8 +1142,8 @@ class JobStore:
             self._conn.execute(f"DELETE FROM media WHERE id IN ({marks}) OR parent_id IN ({marks})", (*ids, *ids))
         return gone
 
-    def media_pending(self, limit: int = 500) -> list[dict]:
-        return self._media_rows("WHERE status='new' ORDER BY id LIMIT ?", (limit,))
+    def media_pending(self, limit: int = 500, *, after_id: int = 0) -> list[dict]:
+        return self._media_rows("WHERE status='new' AND id>? ORDER BY id LIMIT ?", (after_id, limit))
 
     def media_needing_proxy(self, limit: int = 50) -> list[dict]:
         return self._media_rows("WHERE status='ready' AND kind='video' AND playable=0 AND proxy=0 "

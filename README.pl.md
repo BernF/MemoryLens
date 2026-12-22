@@ -240,7 +240,13 @@ Wszystko działa na Twoim własnym Linuksie, bez chmury.
   Dopóki choć jedna twarz jest ignorowana, skanowanie nie zastępuje wykrytych
   twarzy w tym pliku.
 - **To samo rozpoznawanie twarzy**, więc na stronie osoby są razem jej kasety, zdjęcia i filmy.
-- **Indeksowanie przyrostowe co kilka minut.** Pliki w trakcie kopiowania są pomijane, a chwilowo niedostępny udział niczego nie kasuje.
+- **Duże importy.** Indeksator przetwarza kolejkę miniatur partiami po 500
+  plików bez ponownego skanowania folderów między partiami. Po ponownym
+  uruchomieniu najpierw wznawia tworzenie miniatur. Nowe pliki i ręczne
+  żądania skanowania czekają na kolejne przeszukanie folderów. Pliki w trakcie
+  kopiowania są pomijane. Przy ustawieniu `MINIDV_MEDIA_REMOVE_MISSING=0`
+  pliki nadal niedostępne po błędzie odczytu pozostają w kolejce na później
+  i nie blokują przetwarzania pozostałych plików.
 
 ### 🧹 Naprawa i ⬇️ udostępnianie
 

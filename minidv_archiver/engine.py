@@ -289,33 +289,45 @@ class Engine:
         self.store.set_meta("media_rescan", "1")
         return {"queued": n}
 
+    def _media_pass(self, *, first_pass: bool = False) -> None:
+        """Process the saved queue first when restarting with pending thumbnails."""
+        from . import media_library as ml
+        busy = lambda: bool(self.store.capture_job() or self.store.processing_job())  # noqa: E731
+        resume = first_pass and bool(self.store.media_pending(limit=1))
+        if not resume:
+            res = ml.scan(self.config, self.store)
+            if res["removed"]:
+                self._drop_faces(ml.MEDIA_TAPE, [str(i) for i in res["removed"]])
+        ml.process_pending(self.config, self.store, busy=busy, report=self._media_report)
+        if self.store.get_meta("media_analog_dates") != "1":      # once: scans / tape transfers
+            ml.redate_analog(self.store)
+            self.store.set_meta("media_analog_dates", "1")
+        ml.date_from_file_times(self.config, self.store)
+        ml.date_from_neighbors(self.config, self.store)
+        ml.build_proxies(self.config, self.store, busy=busy, report=self._media_report)
+        ml.backfill_fps(self.config, self.store)
+        self._media_reproxy(ml, busy)
+        if self.config.media_split_min_s:
+            for parent in ml.split_long_videos(self.config, self.store, busy=busy,
+                                               report=self._media_report):
+                self._drop_faces(ml.MEDIA_TAPE, [str(parent)])   # its clips get scanned instead
+        if not resume:
+            self.store.set_meta("media_scanned_at", now())
+        self._media_report_idle()
+
     def _media_worker(self) -> None:
         """Index the read-only media folders: find new files, then thumbnails and
         dates, then (slowest) H.264 copies of videos browsers can't play. Yields to
         captures/conversions; a manual "rescan" request (meta flag) wakes it early."""
         from . import media_library as ml
-        busy = lambda: bool(self.store.capture_job() or self.store.processing_job())  # noqa: E731
+        # Resume persisted thumbnail work immediately on restart. Always rediscover
+        # on the next pass, even if a disconnected source left pending rows.
+        first_pass = True
         while True:
             try:
                 if ml.roots(self.config):
-                    res = ml.scan(self.config, self.store)
-                    if res["removed"]:
-                        self._drop_faces(ml.MEDIA_TAPE, [str(i) for i in res["removed"]])
-                    ml.process_pending(self.config, self.store, busy=busy, report=self._media_report)
-                    if self.store.get_meta("media_analog_dates") != "1":      # once: scans / tape transfers
-                        ml.redate_analog(self.store)
-                        self.store.set_meta("media_analog_dates", "1")
-                    ml.date_from_file_times(self.config, self.store)
-                    ml.date_from_neighbors(self.config, self.store)
-                    ml.build_proxies(self.config, self.store, busy=busy, report=self._media_report)
-                    ml.backfill_fps(self.config, self.store)
-                    self._media_reproxy(ml, busy)
-                    if self.config.media_split_min_s:
-                        for parent in ml.split_long_videos(self.config, self.store, busy=busy,
-                                                           report=self._media_report):
-                            self._drop_faces(ml.MEDIA_TAPE, [str(parent)])   # its clips get scanned instead
-                    self.store.set_meta("media_scanned_at", now())
-                    self._media_report_idle()
+                    self._media_pass(first_pass=first_pass)
+                    first_pass = False
             except Exception as exc:  # noqa: BLE001 - the indexer must never die
                 self._media_report_idle(error=str(exc))
             backlog = self.store.media_counts()

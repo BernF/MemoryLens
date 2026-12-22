@@ -237,7 +237,12 @@ involved.
   to restore one or all as unnamed faces. While any remain ignored, scans
   skip replacing the face detections for that item.
 - **Through the same face recognition**, so a person's page lists their tapes, photos and videos together.
-- **Indexed incrementally every few minutes.** Files still being copied are skipped, and a share that's briefly offline doesn't drop anything.
+- **Large imports.** The indexer processes queued thumbnails in batches of 500
+  without scanning the folders between batches. After a restart, it resumes
+  unfinished thumbnails first. New files and manual rescan requests wait for
+  the next folder scan. Files still being copied are skipped.
+  With `MINIDV_MEDIA_REMOVE_MISSING=0`, files that remain inaccessible after
+  a read failure stay queued for a later pass while other files continue.
 
 ### 🧹 Restore & ⬇️ share
 

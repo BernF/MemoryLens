@@ -400,26 +400,37 @@ def _no_report(stage: str, i: int, total: int, detail: str, frac: float = 0.0) -
     pass
 
 
-def process_pending(config, store, check=lambda: None, busy=lambda: False, budget_s: float = 600,
+def process_pending(config, store, check=lambda: None, busy=lambda: False, budget_s: float | None = None,
                     report=_no_report) -> int:
-    """Thumbnails / dates / probes for newly seen files (fast, minutes per thousand).
-    Returns after ``budget_s`` so the folder check (new / deleted files) comes round
-    again regularly even with a long backlog."""
-    done, until = 0, time.monotonic() + budget_s
-    rows = store.media_pending()
-    for i, row in enumerate(rows):
-        if time.monotonic() > until:
-            break
-        report("thumbs", i, len(rows), row["name"])
-        check()
-        while busy():
-            time.sleep(10)
-        try:
-            fields = (_process_photo if row["kind"] == "photo" else _process_video)(config, row)
-        except Exception as exc:  # noqa: BLE001 - one broken file must not stop the rest
-            fields = {"status": "error", "error": str(exc)[:300]}
-        store.media_update(row["id"], **fields)
-        done += 1
+    """Drain pending thumbnails in bounded pages without walking the source folders.
+    An explicit time budget still allows callers to stop and resume later.
+    """
+    until = time.monotonic() + budget_s if budget_s is not None else None
+    total = store.media_counts()["new"]
+    done = after_id = 0
+    while rows := store.media_pending(after_id=after_id):
+        for row in rows:
+            if until is not None and time.monotonic() >= until:
+                return done
+            after_id = row["id"]
+            check()
+            while busy():
+                time.sleep(10)
+                check()
+            report("thumbs", done, total, row["name"])
+            try:
+                fields = (_process_photo if row["kind"] == "photo" else _process_video)(config, row)
+            except Exception as exc:  # noqa: BLE001 - one broken file must not stop the rest
+                # A share can disappear mid-import. Leave unavailable items pending
+                # and advance the cursor so they cannot starve later pages.
+                if not config.media_remove_missing:
+                    try:
+                        Path(row["path"]).stat()
+                    except OSError:
+                        continue
+                fields = {"status": "error", "error": str(exc)[:300]}
+            store.media_update(after_id, **fields)
+            done += 1
     return done
 
 
@@ -474,7 +485,7 @@ def proxy_cmd(config, src: str, out: Path, shape: dict, keyframes: list[float] =
 def build_proxies(config, store, check=lambda: None, busy=lambda: False, budget_s: float = 600,
                   report=_no_report) -> int:
     """H.264 copies of videos browsers can't play (slow; one at a time, idle priority).
-    Time-boxed like process_pending, so deletions show up while a queue is long."""
+    Time-boxed, so deletions show up while a queue is long."""
     done, until = 0, time.monotonic() + budget_s
     rows = store.media_needing_proxy()
     for i, row in enumerate(rows):
