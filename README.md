@@ -253,6 +253,9 @@ involved.
 
 ## Quick start (Docker)
 
+For a private photo and video library on a Mac, follow the
+[Mac setup guide](docs/mac-library.md) instead of the FireWire setup below.
+
 ```bash
 git clone https://github.com/tomek10861/MiniDV-Archiver
 cd MiniDV-Archiver

@@ -1,0 +1,48 @@
+# Copy to compose.override.yaml for a local photo and video library.
+# Set PHOTO_PATH and VIDEO_PATH in .env. See docs/mac-library.md.
+x-library:
+  - &archive
+    type: bind
+    source: "${ARCHIVE_PATH:-./archive}"
+    target: /srv/minidv
+    bind: {create_host_path: false}
+  - &photos
+    type: bind
+    source: "${PHOTO_PATH:?Set PHOTO_PATH in .env}"
+    target: /photos
+    read_only: true
+    bind: {create_host_path: false}
+  - &videos
+    type: bind
+    source: "${VIDEO_PATH:?Set VIDEO_PATH in .env}"
+    target: /videos
+    read_only: true
+    bind: {create_host_path: false}
+  # Optional folder exclusion. Create local/empty first and keep it empty.
+  # - &excluded
+  #   type: bind
+  #   source: ./local/empty
+  #   target: /photos/example-folder
+  #   read_only: true
+  #   bind: {create_host_path: false}
+
+x-library-env: &library-env
+  MINIDV_STORAGE: /srv/minidv
+  MINIDV_MEDIA_DIRS: /videos,/photos
+  MINIDV_VISION_URL: ""
+
+services:
+  api:
+    volumes: !override [*archive, *photos, *videos]
+    environment: *library-env
+    ports:
+      - "127.0.0.1:8088:8080"
+  converter:
+    volumes: !override [*archive, *photos, *videos]
+    environment: *library-env
+  grabber:
+    profiles: [firewire]
+  vision:
+    profiles: [vision]
+  ui-proxy:
+    profiles: [proxy]

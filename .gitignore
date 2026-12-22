@@ -10,9 +10,26 @@ venv/
 
 # Environment / local config (never commit secrets)
 .env
-.env.local
+.env.*
+!.env.example
 docker/auth.d/
+.htpasswd
 compose.override.yaml
+compose.override.yml
+docker-compose.override.yaml
+docker-compose.override.yml
+exclusions.json
+/local/
+/archive/
+/backups/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+*.log.*
 
 # OS / editor
 .DS_Store
