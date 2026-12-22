@@ -226,6 +226,15 @@ Wszystko działa na Twoim własnym Linuksie, bez chmury.
 - **Zrzuty ekranu, ikony i foldery programów są pomijane.**
 - **Oglądanie w przeglądarce**: zdjęcia HEIC dostają kopię JPEG do wyświetlania. Filmy, których przeglądarka nie odtworzy (MPG / MTS / M2TS z kamer, AVI, 3GP, WMV, HEVC…), dostają kopię MP4 robioną jak dla MiniDV: nagranie z przeplotem dostaje osobną klatkę na każdy półobraz (50p), progresywne zachowuje swoją liczbę klatek, natywny rozmiar i kształt piksela, x264 CRF 17. **⬇ MP4** pobiera tę kopię z nazwą oryginału, **⬇ Oryginał** plik taki, jaki jest. Wszystko trafia do `<storage>/media`, a oryginały pozostają nietknięte.
 - **Na osi czasu razem z kasetami**, z ptaszkiem *Tylko MiniDV*.
+- Otwórz **Szczegóły** podczas oglądania zdjęcia lub filmu, aby poprawić datę
+  w katalogu i przejrzeć twarze. Kliknij znacznik czasu, aby odtworzyć fragment
+  filmu. Zmiana przypisania dotyczy tylko danego wystąpienia twarzy i wszystkich
+  znaczników czasu na jej karcie.
+- **Ignoruj wszystkie nienazwane** pomija nazwane osoby i dotyczy tylko bieżącego
+  zdjęcia lub filmu. Możesz też zignorować pojedyncze wystąpienie. W sekcji
+  **Ignorowane twarze** przywrócisz jedną lub wszystkie twarze jako nienazwane.
+  Dopóki choć jedna twarz jest ignorowana, skanowanie nie zastępuje wykrytych
+  twarzy w tym pliku.
 - **To samo rozpoznawanie twarzy**, więc na stronie osoby są razem jej kasety, zdjęcia i filmy.
 - **Indeksowanie przyrostowe co kilka minut.** Pliki w trakcie kopiowania są pomijane, a chwilowo niedostępny udział niczego nie kasuje.
 

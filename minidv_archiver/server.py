@@ -145,6 +145,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(ENGINE.media_album(workspace, (query.get("name") or [""])[0]))
             mparts = path.strip("/").split("/")
             if len(mparts) >= 3 and mparts[:2] == ["api", "media"] and mparts[2].isdigit():
+                if mparts[3:] == ["details"]:
+                    try:
+                        return self.json(ENGINE.media_details(workspace, int(mparts[2])))
+                    except FileNotFoundError as exc:
+                        return self.json({"error": str(exc)}, 404)
                 return self.media_file(int(mparts[2]), mparts[3] if len(mparts) == 4 else "")
             if path == "/api/faces/suggestions":
                 return self.json(ENGINE.face_suggestions(workspace))
@@ -334,6 +339,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/media/rescan":
                 return self.json(ENGINE.media_rescan(), 202)
             mp = path.strip("/").split("/")
+            if len(mp) == 4 and mp[:2] == ["api", "media"] and mp[2].isdigit() and mp[3] == "details":
+                try:
+                    return self.json(ENGINE.media_details(workspace_q(self.path), int(mp[2]), self.body()))
+                except ValueError as exc:
+                    return self.json({"error": str(exc)}, 409)
             if len(mp) == 4 and mp[:2] == ["api", "media"] and mp[2].isdigit() and mp[3] == "date":
                 b = self.body()
                 return self.json(ENGINE.media_set_date(int(mp[2]), b.get("date"), whole=bool(b.get("whole"))))

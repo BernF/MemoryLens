@@ -89,6 +89,13 @@ CREATE TABLE IF NOT EXISTS face_tracks (
 );
 CREATE INDEX IF NOT EXISTS face_tracks_person ON face_tracks(person_id);
 CREATE INDEX IF NOT EXISTS face_tracks_scene ON face_tracks(tape_id, scene_id);
+-- Kept outside the active recognition pool. Track ids are never recycled.
+CREATE TABLE IF NOT EXISTS ignored_face_tracks (
+    id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, tape_id TEXT NOT NULL,
+    scene_id TEXT NOT NULL, embedding BLOB NOT NULL, quality REAL NOT NULL,
+    times TEXT NOT NULL, arc BLOB, rq REAL, frontal REAL, refined TEXT
+);
+CREATE INDEX IF NOT EXISTS ignored_scene ON ignored_face_tracks(tape_id, scene_id);
 CREATE TABLE IF NOT EXISTS face_scanned (
     tape_id    TEXT NOT NULL,
     scene_id   TEXT NOT NULL,
@@ -584,6 +591,7 @@ class JobStore:
                 done.update(self._conn.execute(
                     "SELECT t.tape_id,t.scene_id FROM face_tracks t JOIN face_persons p "
                     "ON p.id=t.person_id WHERE p.name IS NOT NULL"))
+            done.update(self._conn.execute("SELECT DISTINCT tape_id,scene_id FROM ignored_face_tracks"))
             return done
 
     def face_scanned_count(self, tape_ids: set[str] | None = None) -> int:
@@ -613,6 +621,9 @@ class JobStore:
         new track ids (same order), or None — nothing written — if a person a track
         points at was merged/deleted meanwhile (the caller re-matches and retries)."""
         with self._lock, self._immediate():
+            if self._conn.execute("SELECT 1 FROM ignored_face_tracks WHERE tape_id=? AND scene_id=?",
+                                  (tape_id, scene_id)).fetchone():
+                return None
             # The operator can name someone between detection and this transaction.
             if self.protect_named and self._conn.execute(
                     "SELECT 1 FROM face_tracks t JOIN face_persons p ON t.person_id=p.id "
@@ -796,6 +807,84 @@ class JobStore:
                 refresh(self, dst)
             self._bump_faces_gen()
             return {"id": dst, "approved": approved, "faces": count}
+
+    def media_faces(self, workspace: str, media_id: int) -> dict:
+        key = (workspace, str(media_id))
+        with self._lock:
+            tracks = [dict(id=t, person_id=p, name=n, times=json.loads(times))
+                      for t, p, n, times in self._conn.execute(
+                          "SELECT t.id,t.person_id,p.name,t.times FROM face_tracks t "
+                          "JOIN face_persons p ON p.id=t.person_id WHERE t.workspace=? "
+                          "AND t.tape_id='@media' AND t.scene_id=? ORDER BY t.id", key)]
+            ignored = [dict(id=t, times=json.loads(times)) for t, times in self._conn.execute(
+                "SELECT id,times FROM ignored_face_tracks WHERE workspace=? "
+                "AND tape_id='@media' AND scene_id=? ORDER BY id", key)]
+            names = [dict(id=p, name=n) for p, n in self._conn.execute(
+                "SELECT id,name FROM face_persons WHERE workspace=? AND name IS NOT NULL "
+                "ORDER BY name COLLATE NOCASE", (workspace,))]
+            scanned = self._conn.execute("SELECT 1 FROM face_scanned WHERE tape_id='@media' AND scene_id=?",
+                                         (str(media_id),)).fetchone() is not None
+        version = hashlib.sha256(json.dumps([key, tracks, ignored]).encode()).hexdigest()
+        return dict(tracks=tracks, ignored=ignored, names=names, scanned=scanned, version=version)
+
+    def edit_media_faces(self, workspace: str, media_id: int, edit: dict, refresh) -> None:
+        """Apply only reviewed appearances, with the snapshot checked under the write lock."""
+        columns = "id,workspace,tape_id,scene_id,embedding,quality,times,arc,rq,frontal,refined"
+        action = edit.get("action")
+        if action not in ("assign", "unassign", "ignore", "ignore-all", "restore", "restore-all"):
+            raise ValueError("Unknown face action")
+        with self._lock, self._immediate():
+            state = self.media_faces(workspace, media_id)
+            if state["version"] != edit.get("version"):
+                raise ValueError("Faces changed. Reload Details and review again.")
+            pool = state["ignored"] if action.startswith("restore") else state["tracks"]
+            if action.startswith("ignore"):
+                pool = [t for t in pool if t["name"] is None]
+            if not action.endswith("-all"):
+                pool = [t for t in pool if t["id"] == edit.get("track_id")]
+            if not pool:
+                raise ValueError("No eligible faces in this recording")
+            affected = set()
+            sql = self._conn.execute
+            for track in pool:
+                tid = track["id"]
+                if action.startswith("restore"):
+                    # The original cluster may have been merged or named in the meantime.
+                    pid = self.face_person_create(workspace)
+                    sql(f"INSERT INTO face_tracks(person_id,{columns}) SELECT ?,{columns} "
+                        "FROM ignored_face_tracks WHERE id=?", (pid, tid))
+                    sql("DELETE FROM ignored_face_tracks WHERE id=?", (tid,))
+                    affected.add(pid)
+                    continue
+                old = track["person_id"]
+                affected.add(old)
+                if action.startswith("ignore"):
+                    sql(f"INSERT INTO ignored_face_tracks({columns}) SELECT {columns} FROM face_tracks "
+                        "WHERE id=?", (tid,))
+                    sql("DELETE FROM face_tracks WHERE id=?", (tid,))
+                    continue
+                if track["name"] is not None:
+                    anchor = self._anchor(old, exclude=tid)
+                    if anchor:
+                        self._feedback("diff", tid, anchor)
+                if action == "unassign":
+                    if track["name"] is None:
+                        raise ValueError("Already unnamed")
+                    pid = self.face_person_create(workspace)
+                else:
+                    pid = edit.get("person_id")
+                    if pid == old or dict(id=pid, name=edit.get("name")) not in state["names"]:
+                        raise ValueError("Choose a current named person in this workspace")
+                    anchor = self._anchor(pid)
+                    if anchor:
+                        self._feedback("same", tid, anchor)
+                sql("UPDATE face_tracks SET person_id=? WHERE id=?", (pid, tid))
+                affected.add(pid)
+            for pid in affected:
+                refresh(self, pid)
+                sql("DELETE FROM face_persons WHERE id=? AND name IS NULL "
+                    "AND NOT EXISTS (SELECT 1 FROM face_tracks WHERE person_id=?)", (pid, pid))
+            self._bump_faces_gen()
 
     def face_move_track(self, track_id: int, person_id: int | None) -> tuple[int, int]:
         """Move one track to another person of its workspace, or (person_id=None)

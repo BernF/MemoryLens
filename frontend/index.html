@@ -19,6 +19,24 @@
     .review-prompt { background:#f2f5ff; color:#344054; }
     .dark .review-prompt { background:#1d253d; color:#e4e7ec; }
     .review-prompt img { width:1.75rem; height:1.75rem; }
+    #details { --line:#e4e7ec; --panel:white; overflow-wrap:anywhere; }
+    .dark #details { --line:#344054; --panel:#182030; }
+    #details .layout { display:grid; gap:1.25rem; align-items:start; margin-top:1rem; }
+    #details .panel { background:var(--panel); border:1px solid var(--line); border-radius:1rem; padding:1rem; min-width:0; }
+    #details .preview { width:100%; max-height:52vh; object-fit:contain; border-radius:.65rem; background:black; }
+    #details .row { display:flex; gap:.65rem; flex-wrap:wrap; align-items:center; }
+    #details .group { display:grid; gap:.75rem; margin-top:.85rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
+    #details article { padding:.85rem; border:1px solid var(--line); border-radius:.8rem; min-width:0; }
+    #details article img { width:4rem; height:4rem; }
+    #details select { width:100%; background:var(--panel); border:1px solid var(--line); border-radius:.5rem; padding:.55rem; }
+    #details h2, #details summary { font-size:1rem; font-weight:600; }
+    #details summary { cursor:pointer; }
+    #details .stack { display:grid; gap:1rem; min-width:0; grid-template-columns:100%; }
+    #details button:disabled { opacity:.5; }
+    @media (min-width:960px) {
+      #details .layout { grid-template-columns:minmax(0,42%) minmax(0,1fr); }
+      #details aside { position:sticky; top:6rem; }
+    }
   </style>
 </head>
 <body
@@ -284,6 +302,7 @@
         </section>
 
         <!-- Zdjęcia i filmy -->
+        <section id="details" class="hidden text-theme-sm text-gray-800 dark:text-gray-200"></section>
         <section id="media" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
             <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="media.title">Zdjęcia i filmy</h2>
@@ -420,6 +439,7 @@
 
 <script defer src="/vendor/alpine.min.js"></script>
 <script src="/i18n.js"></script>
+<script src="/details.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

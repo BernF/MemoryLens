@@ -76,6 +76,7 @@ function setWorkspace(name) {
   tl.data = null; tl.year = null; tl.month = null; dupCache = null; tapesSig = null;
   people.list = null; people.person = null; people.merging = false; people.groupFilter = "";
   if (currentRoute().section === 'osoby') go('#osoby');
+  if (currentRoute().section === 'details') go('#media');
   refresh();
 }
 async function loadWorkspaces() {
@@ -226,8 +227,7 @@ function renderMediaModal(m) {
     ${m.kind === 'video' && m.playable ? `<a class="${LINK}" href="/api/media/${m.id}/video?dl=1" title="${L('media.mp4Hint')}">${L('media.mp4Dl')}</a>` : ''}
     <a class="${LINK}" href="/api/media/${m.id}/original?dl=1">${L(m.parent_id ? 'media.clipDl' : 'media.original')}</a>
     ${m.parent_id ? `<a class="${LINK}" href="/api/media/${m.parent_id}/original?dl=1">${L('media.wholeFilm')}</a>` : ''}
-    <button data-media-date="${m.id}" class="${BTN}">${L('people.tlSetDate')}</button>
-    ${m.parent_id ? `<button data-media-date="${m.id}" data-whole="1" class="${BTN}">${L('media.wholeDate')}</button>` : ''}
+    <button data-open-details class="${BTN}">ⓘ ${L('sec.details')}</button>
     ${m.album ? `<button data-open-album="${encodeURIComponent(m.album)}" class="${BTN}">${L('media.openAlbum')}</button>` : ''}`;
   $('#scModalPrev').disabled = modalIdx <= 0;
   $('#scModalNext').disabled = modalIdx >= modalItems.length - 1;
@@ -277,20 +277,14 @@ $('#scModalPrev').onclick = () => scModalStep(-1);
 $('#scModalNext').onclick = () => scModalStep(1);
 $('#scModal').addEventListener('click', async e => {
   if (e.target.id === 'scModal') { closeSceneModal(); return; }
-  const md = e.target.closest('[data-media-date]');
-  if (md) {
+  if (e.target.closest('[data-open-details]')) {
     const m = modalItems[modalIdx].s.media;
-    const v = prompt(L('people.datePrompt'), m.date || '');
-    if (v === null) return;
-    const val = v.trim() === '?' ? 'unknown' : v.trim();
-    if (val && val !== 'unknown' && !/^\d{4}-\d{2}-\d{2}$/.test(val)) { alert(L('people.dateBad')); return; }
-    const whole = !!md.dataset.whole;
-    try {
-      modalItems[modalIdx].s.media = await postJSON(`/api/media/${m.id}/date`, { date: val, whole });
-      if (whole) modalItems.forEach(it => { const x = it.s && it.s.media; if (x && x.parent_id === m.parent_id) x.date = val === 'unknown' ? null : val || x.date; });
-      renderSceneModal(); tl.data = null; mediaState.sig = '';
-    }
-    catch (err) { alert(err.message); }
+    const at = m.kind === 'video' ? $('#scModalVideo').currentTime : 0;
+    closeSceneModal();
+    const listTop = $('#details').closest('.overflow-y-auto')?.scrollTop || 0;
+    history.replaceState({ ...history.state, listTop }, '');
+    history.pushState({ fromViewer: true, at }, '', '#details/' + m.id);
+    applyRoute();
     return;
   }
   const oa = e.target.closest('[data-open-album]');
@@ -743,7 +737,7 @@ async function loadTimeline(force) {
     catch (e) { $('#tlView').innerHTML = `<p class="text-error-500">${e.message}</p>`; tl.loading = false; return; }
   }
   tl.loading = false;
-  renderTimeline();
+  return renderTimeline();
 }
 
 const TLTILE = 'tltile group rounded-xl border border-gray-200 p-2 text-left transition hover:border-brand-500 hover:shadow-theme-md dark:border-gray-800';
@@ -1044,7 +1038,14 @@ async function loadPeople(force) {
   renderFaceBar();
   renderSubbar();
   const r = currentRoute();
-  if (r.person) openPerson(r.person, !!r.review); else renderPeople();
+  if (r.person && history.state?.listTop != null && !people.list.some(p => p.id === r.person)) {
+    // The last appearance of an unnamed person may have been assigned or ignored.
+    history.replaceState(null, '', '#osoby');
+    renderSubbar();
+    return renderPeople();
+  }
+  if (r.person) return openPerson(r.person, !!r.review);
+  renderPeople();
 }
 
 function renderFaceBar() {
@@ -2211,12 +2212,13 @@ $('#workspaceAdd').onclick = async () => {
 };
 
 // ============ hash router: one section at a time, deep-linkable ============
-const SECTIONS = ['pulpit', 'zadania', 'kasety', 'media', 'duplikaty', 'timeline', 'osoby', 'szukaj', 'logi', 'info'];
+const SECTIONS = ['details', 'pulpit', 'zadania', 'kasety', 'media', 'duplikaty', 'timeline', 'osoby', 'szukaj', 'logi', 'info'];
 
 function currentRoute() {
   const parts = location.hash.replace(/^#/, '').split('/').map(decodeURIComponent);
   const section = SECTIONS.includes(parts[0]) ? parts[0] : 'pulpit';
   const r = { section, tape: null, scene: null, year: null, month: null, person: null, album: null };
+  if (section === 'details' && /^\d+$/.test(parts[1])) r.mediaId = +parts[1];
   if (section === 'media' && parts.length > 1 && parts[1]) r.album = parts.slice(1).join('/');
   if (section === 'osoby' && parts[1] === 'review' && /^\d+$/.test(parts[2])) {
     r.person = +parts[2]; r.review = true;
@@ -2257,7 +2259,10 @@ function renderSubbar() {
 }
 let tapesSig = '';
 function applyRoute() {
-  const r = currentRoute();
+  const r = currentRoute(), hash = location.hash, top = history.state?.listTop;
+  let loaded;
+  mediaDetails.close();
+  if (r.section === 'details') mediaDetails.open(r.mediaId);
   if (r.section !== 'kasety') fromTimeline = null;
   SECTIONS.forEach(id => $('#' + id).classList.toggle('hidden', id !== r.section));
   $$('.navlink').forEach(a => {
@@ -2275,16 +2280,19 @@ function applyRoute() {
     else { closeTape(); scroller?.scrollTo({ top: 0 }); }
   } else if (r.section === 'timeline') {
     tl.year = r.year; tl.month = r.month;
-    loadTimeline(false);
+    loaded = loadTimeline(false);
     scroller?.scrollTo({ top: 0 });
   } else {
-    if (r.section === 'duplikaty') loadDuplicates(false);
-    if (r.section === 'osoby') { if (!r.person) { people.person = null; people.merging = false; } loadPeople(false); }
-    if (r.section === 'media') { mediaState.items = []; $('#mediaView').innerHTML = `<p class="text-theme-sm text-gray-400">${L('loading')}</p>`; loadMedia(true); }
-    if (r.section === 'szukaj') openSearch();
+    if (r.section === 'duplikaty') loaded = loadDuplicates(false);
+    if (r.section === 'osoby') { if (!r.person) { people.person = null; people.merging = false; } loaded = loadPeople(false); }
+    if (r.section === 'media') { mediaState.items = []; $('#mediaView').innerHTML = `<p class="text-theme-sm text-gray-400">${L('loading')}</p>`; loaded = loadMedia(true); }
+    if (r.section === 'szukaj') loaded = openSearch();
     scroller?.scrollTo({ top: 0 });
   }
   renderSubbar();
+  if (top != null && loaded) loaded.then(() => {
+    if (location.hash === hash) $('#details').closest('.overflow-y-auto')?.scrollTo({top});
+  });
 }
 $('#subbar').addEventListener('click', e => {
   const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go);
@@ -2311,6 +2319,7 @@ async function openSearch() {
   } catch (e) { srch.tags = []; srch.tagsError = e.message; }
   renderSearchForm();
   loadBasket();
+  if (srch.dirty && srch.res) { srch.dirty = false; await runSearch(); }
 }
 async function loadVisionStatus() {
   clearTimeout(visionPoll);

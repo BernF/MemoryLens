@@ -200,3 +200,58 @@ def test_review_combines_one_recording_without_losing_preview_times(engine):
     assert scene["tracks"] == [1, 2]
     assert scene["segments"] == [[2, 3], [7, 7], [12, 12]]
     assert data["tracks"][1]["first"] == 7
+
+
+def test_media_details_review(engine):
+    s = engine.store
+    s.media_seen("/test", album="demo", name="test", kind="video", size=1, mtime=1, workspace="default")
+    ada = s.face_person_create("default")
+    other = s.face_person_create("default")
+    a, b, c = s.face_save_scene("@media", "1", "model", [
+        dict(person_id=pid, workspace="default", embedding=VECTOR.tobytes(), quality=1, times=[1, 2, 7])
+        for pid in (ada, other, other)])
+    _, outside = add(s, 2, other)
+    name(engine, ada)
+    s.face_save_refined(b, arc=VECTOR.tobytes(), rq=50, frontal=1, tag="test")
+    data = engine.media_details(None, 1)
+    assert data["tracks"][0]["segments"] == [[1, 2], [7, 7]]
+
+    def edit(action, tid=None, **kw):
+        return engine.media_details(None, 1, dict(action=action, track_id=tid, version=data["version"], **kw))
+
+    with pytest.raises(FileNotFoundError):
+        engine.media_details("other", 1)
+    for tid in (a, outside):
+        with pytest.raises(ValueError):
+            edit("ignore", tid)
+    with pytest.raises(ValueError):
+        edit("assign", b, person_id=ada, name="Stale")
+    updated = edit("assign", c, person_id=ada, name="Ada")
+    with pytest.raises(ValueError):
+        edit("ignore-all")
+    data = updated
+    data = edit("ignore-all")
+    assert [t["id"] for t in data["ignored"]] == [b]
+    assert [t["person_id"] for t in data["tracks"]] == [ada, ada]
+    assert s.face_track(outside)["person_id"] == other
+    assert s.face_track(b) is None
+    data = edit("unassign", c)
+    assert s.face_track(c)["person_id"] != ada
+    data = edit("ignore", c)
+    data = edit("restore", b)
+    assert s.face_track(b)["person_id"] not in (ada, other)
+    assert s._conn.execute("SELECT refined FROM face_tracks WHERE id=?", (b,)).fetchone()[0] == "test"
+    data = edit("restore-all")
+    assert not data["ignored"] and len(data["tracks"]) == 3
+    assert s.face_track(a)["person_id"] == ada
+
+
+def test_ignored_alone_blocks_replacement(engine):
+    s = engine.store
+    pid, tid = add(s, 1)
+    version = s.media_faces("default", 1)["version"]
+    s.edit_media_faces("default", 1, dict(action="ignore-all", version=version), faces.recompute_person)
+    assert not s.face_person(pid)
+    assert ("@media", "1") in s.face_scanned_keys("next-model")
+    assert s.face_save_scene("@media", "1", "next-model", []) is None
+    assert s.media_faces("default", 1)["ignored"][0]["id"] == tid

@@ -583,6 +583,19 @@ class Engine:
             raise FileNotFoundError("nie ma takiego pliku")
         return row
 
+    def media_details(self, workspace: str | None, media_id: int, edit: dict | None = None) -> dict:
+        from . import media_library as ml
+        workspace = workspace or "default"
+        row = self.media_item(media_id)
+        if row["workspace"] != workspace:
+            raise FileNotFoundError("Recording outside this workspace")
+        if edit is not None:
+            self.store.edit_media_faces(workspace, media_id, edit, faces.recompute_person)
+        state = self.store.media_faces(workspace, media_id)
+        for track in state["tracks"] + state["ignored"]:
+            track["segments"] = faces.segments(track.pop("times"))
+        return dict(media=ml.public(row), **state)
+
     def media_set_album_date(self, workspace: str | None, album: str, value) -> dict:
         v = str(value or "").strip()[:10]
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):

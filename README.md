@@ -224,6 +224,14 @@ involved.
 - **Screenshots, icons and program folders stay out.**
 - **Viewing in the browser**: HEIC photos get a JPEG for display. Videos browsers can't play (camcorder MPG / MTS / M2TS, AVI, 3GP, WMV, HEVC…) get an MP4 copy made like the MiniDV ones: interlaced footage becomes one frame per field (50p), progressive keeps its own frame rate, native size and pixel aspect, x264 CRF 17. **⬇ MP4** downloads that copy under the original's name; **⬇ Original** the file as it is. Everything lands under `<storage>/media`; the originals are never touched.
 - **On the timeline next to the tapes**, with a *MiniDV only* checkbox.
+- Open **Details** from the photo or video viewer to correct the catalog date
+  and review faces. Select a timestamp to play the matching part of a video.
+  Assigning or correcting a face changes only that appearance, including all
+  timestamps on its card.
+- **Ignore all unnamed** skips named faces and affects only the current item.
+  You can also ignore a single unnamed appearance. Open **Ignored faces**
+  to restore one or all as unnamed faces. While any remain ignored, scans
+  skip replacing the face detections for that item.
 - **Through the same face recognition**, so a person's page lists their tapes, photos and videos together.
 - **Indexed incrementally every few minutes.** Files still being copied are skipped, and a share that's briefly offline doesn't drop anything.
 
