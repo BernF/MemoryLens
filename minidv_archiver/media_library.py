@@ -239,10 +239,9 @@ def is_dvd(row: dict) -> bool:
 
 
 def scan(config, store) -> dict:
-    """Register new/changed files, forget vanished ones. A root that isn't there
+    """Register new/changed files and optionally forget vanished ones. A root that isn't there
     right now (NAS asleep, NFS hiccup) is left alone — its items are not dropped."""
     seen, added = set(), 0
-    live_roots = [r for r in roots(config) if r.is_dir() and any(r.iterdir())]
     for p, root, kind, size, mtime in walk(config):
         # a DVD title belongs to the folder holding VIDEO_TS ("wesele rodziców"), not to VIDEO_TS
         dvd = kind == "video" and _DVD_TITLE.search(str(p)) and not p.suffix
@@ -256,8 +255,12 @@ def scan(config, store) -> dict:
                             workspace=config.media_workspace):
             added += 1
         seen.add(str(p))
-    gone = [m["id"] for m in store.media_paths() if m["path"] not in seen
-            and any(m["path"].startswith(str(r) + "/") for r in live_roots)]
+    gone = []
+    # A disconnected share can still show a few directories or Docker mounts.
+    if config.media_remove_missing:
+        live_roots = [r for r in roots(config) if r.is_dir() and any(r.iterdir())]
+        gone = [m["id"] for m in store.media_paths() if m["path"] not in seen
+                and any(m["path"].startswith(str(r) + "/") for r in live_roots)]
     removed = store.media_delete(gone) + store.media_take_orphans()     # files gone, plus their clips
     for mid, path in removed:
         for folder, ext in (("thumbs", ".jpg"), ("display", ".jpg"), ("proxy", ".mp4")):

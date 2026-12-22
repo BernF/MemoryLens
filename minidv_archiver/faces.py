@@ -195,6 +195,10 @@ def sharp_frames(mp4: Path, analyzer: FaceAnalyzer, blur: float, nice: bool = Tr
                 continue
             done_sec = sec
             yield sec, frame, dur
+        # Wait for normal EOF before cleanup. A blurry video still has raw frames.
+        code = proc.wait()
+        if code or buf or not idx:
+            raise OSError(f"Incomplete video decode (ffmpeg exit {code}, {idx} frames)")
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -390,7 +394,7 @@ def run_scan(config, store, build: dict, log=lambda m: None) -> dict:
             raise
         except Exception as exc:  # noqa: BLE001 - one bad file must not stop a days-long scan
             log(f"{detail}: {exc}")
-            store.face_save_scene(sc["tape_id"], sc["scene_id"], MODEL_TAG, [])
+            # Leave failed reads pending for the next scan.
             continue
         for _attempt in range(3):
             rows = [{"person_id": matcher.assign(sc["workspace"], t["emb"]), "workspace": sc["workspace"],
@@ -406,7 +410,7 @@ def run_scan(config, store, build: dict, log=lambda m: None) -> dict:
             if t["jpg"]:
                 thumb_path(config, tid).write_bytes(t["jpg"])
         stats["faces"] += len(tracks)
-    stats["scenes"] = total
+        stats["scenes"] += 1
 
     # ---- 2: refinement (ArcFace on the best views of every new track) ----
     if analyzer is not None:

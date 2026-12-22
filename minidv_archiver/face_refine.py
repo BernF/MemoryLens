@@ -150,6 +150,9 @@ def _frames(mp4: Path, seconds: set[int], fps: float, w: int, h: int, np):
         for n in picked:
             buf = proc.stdout.read(size)
             if len(buf) < size:
+                # The final sample range can extend beyond the actual video.
+                if proc.wait() or buf or n == picked[0]:
+                    raise OSError("Incomplete video decode during face refinement")
                 break
             yield int(n / fps), np.frombuffer(buf, np.uint8).reshape(h, w, 3)
     finally:
@@ -267,6 +270,7 @@ def run_refine(config, store, an, save, check, wait_if_busy) -> int:
     paths = face_models.fetch(Path(config.faces_models) if config.faces_models else config.state / "models")
     arc = ArcFace(paths["arcface"], threads=config.faces_threads)
     scenes = store.face_scenes_to_refine(face_models.REFINE_TAG)
+    completed = 0
     for i, (tape_id, scene_id) in enumerate(scenes):
         wait_if_busy(i, len(scenes))
         check()
@@ -277,7 +281,7 @@ def run_refine(config, store, an, save, check, wait_if_busy) -> int:
             kind, mp4 = ml.face_source(config, store, scene_id) or ("video", Path("/nonexistent"))
         try:
             if not mp4.exists():
-                res = {}
+                continue
             elif kind == "photo":
                 res = refine_photo(mp4, tracks, an, arc)
             else:
@@ -285,14 +289,15 @@ def run_refine(config, store, an, save, check, wait_if_busy) -> int:
         except ScanCancelled:
             raise
         except Exception:  # noqa: BLE001 - one unreadable file must not stop the pass
-            res = {}
+            continue
         for t in tracks:
             r = res.get(t["id"]) or refine_from_thumb(config, t["id"], an, arc)
             if r and r.get("jpg"):
                 thumb_path(config, t["id"]).write_bytes(r["jpg"])
             store.face_save_refined(t["id"], arc=r["arc"].tobytes() if r else None, rq=r["rq"] if r else 0.0,
                                     frontal=r["frontal"] if r else 0.0, tag=face_models.REFINE_TAG)
-    return len(scenes)
+        completed += 1
+    return completed
 
 
 # ---- clustering -------------------------------------------------------------

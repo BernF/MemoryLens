@@ -40,6 +40,18 @@ docker compose up -d --build
 The service list should contain only `api` and `converter`. Open
 [the local library](http://127.0.0.1:8088) in a browser on the Mac.
 
+## Network storage
+
+If a share can disconnect or show only part of its contents, set
+`MINIDV_MEDIA_REMOVE_MISSING=0` in your private `.env`. The indexer will
+still discover new files and keep existing entries for missing files.
+This also keeps entries for files you deliberately remove. The default
+value of `1` allows automatic cleanup.
+
+If a face scan cannot read a file or finish decoding a video, the next
+scan will retry it. Once the share is available, use **Scan now** on the
+People page to retry pending items.
+
 ## Keep local files private
 
 - Keep personal settings in `.env` and `compose.override.yaml`. Leave the
