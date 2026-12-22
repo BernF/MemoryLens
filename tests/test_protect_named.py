@@ -255,3 +255,43 @@ def test_ignored_alone_blocks_replacement(engine):
     assert ("@media", "1") in s.face_scanned_keys("next-model")
     assert s.face_save_scene("@media", "1", "next-model", []) is None
     assert s.media_faces("default", 1)["ignored"][0]["id"] == tid
+
+
+def test_details_create_person_moves_only_one_appearance(engine):
+    s = engine.store
+    s.media_seen("/test", album="demo", name="test", kind="video", size=1, mtime=1, workspace="default")
+    old = s.face_person_create("default")
+    a, b = s.face_save_scene("@media", "1", "model", [
+        dict(person_id=old, workspace="default", embedding=VECTOR.tobytes(), quality=1, times=[2, 7])
+        for _ in range(2)])
+    _, outside = add(s, 2, old)
+    initial = engine.media_details(None, 1)
+    assert not initial["names"]
+
+    def create(state, tid, name):
+        return engine.media_details(None, 1, dict(action="create-person", track_id=tid,
+                                                 name=name, version=state["version"]))
+
+    for invalid in [" ", None, "x" * 81]:
+        with pytest.raises(ValueError):
+            create(initial, a, invalid)
+    with pytest.raises(ValueError):
+        create(initial, outside, "Other")
+    updated = create(initial, a, "  Zoë  ")
+    new = s.face_track(a)["person_id"]
+    assert updated["names"] == [dict(id=new, name="Zoë")]
+    assert new != old and s.face_person(old)["name"] is None
+    assert [t["id"] for t in s.face_tracks(new)] == [a]
+    assert s.face_tracks(new)[0]["times"] == [2, 7]
+    assert s.face_track(b)["person_id"] == s.face_track(outside)["person_id"] == old
+    assert s.face_save_scene("@media", "1", "next-model", []) is None
+    with pytest.raises(ValueError):
+        create(initial, b, "Stale")
+    with pytest.raises(ValueError):
+        create(updated, b, " ZOË ")
+    with pytest.raises(ValueError):
+        create(updated, a, "Already named")
+    assert len(s.face_persons("default")) == 2
+    result = engine.media_details(None, 1, dict(action="ignore-all", version=updated["version"]))
+    assert [t["id"] for t in result["tracks"]] == [a]
+    assert s.face_track(outside)["person_id"] == old

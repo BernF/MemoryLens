@@ -228,6 +228,10 @@ involved.
   and review faces. Select a timestamp to play the matching part of a video.
   Assigning or correcting a face changes only that appearance, including all
   timestamps on its card.
+- To name someone new in **Details**, click **Assign** on an unnamed face,
+  select **+ New person**, click **Assign** again and enter a name.
+  Only that appearance moves. The new name is immediately available for
+  other faces. If the name already exists, select it from the list.
 - **Ignore all unnamed** skips named faces and affects only the current item.
   You can also ignore a single unnamed appearance. Open **Ignored faces**
   to restore one or all as unnamed faces. While any remain ignored, scans

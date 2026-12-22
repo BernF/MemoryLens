@@ -56,7 +56,7 @@ const mediaDetails = (function detailsPage() {
       <div class="row">${avatar(t.id, '')}${t.name ? `<strong>${esc(t.name)}</strong>` : ''}</div>
       ${times ? `<div class="row">${times}</div>` : ''}
       <div class="row">${ignored ? button('restore','d.restore') :
-        (state.names.length ? button('choose','d.assign') : '') +
+        button('choose','d.assign') +
         (t.name ? button('unassign','d.wrong') : button('ignore','d.ignore'))}</div></article>`;
   }
 
@@ -102,6 +102,7 @@ const mediaDetails = (function detailsPage() {
     const track = state.tracks.find(t => t.id === tid);
     if (action === 'choose') {
       b.outerHTML = `<select aria-label="${L('d.choose')}"><option value="">${L('d.choose')}</option>` +
+        (track.name == null ? `<option value="new">${L('d.newPerson')}</option>` : '') +
         state.names.filter(p => p.id !== track.person_id).map(p =>
           `<option value="${p.id}">${esc(p.name)}</option>`).join('') + '</select>' + button('assign','d.assign',BTN_PRIMARY);
       article.querySelector('select').focus();
@@ -110,10 +111,18 @@ const mediaDetails = (function detailsPage() {
     const request = generation;
     const edit = {action, track_id:tid, version:state.version};
     if (action === 'assign') {
-      const person = state.names.find(p => p.id === +article.querySelector('select').value);
-      if (!person) return article.querySelector('select').focus();
-      edit.person_id = person.id;
-      edit.name = person.name;
+      const select = article.querySelector('select');
+      if (select.value === 'new') {
+        const name = prompt(L('people.namePrompt'))?.trim();
+        if (!name) return;
+        edit.action = 'create-person';
+        edit.name = name;
+      } else {
+        const person = state.names.find(p => p.id === +select.value);
+        if (!person) return select.focus();
+        edit.person_id = person.id;
+        edit.name = person.name;
+      }
     }
     if (track?.name && !confirm(`${track.name} → ${edit.name || L('people.unnamed')}\n${L('d.correct')}`)) return;
     if (action === 'ignore-all') {

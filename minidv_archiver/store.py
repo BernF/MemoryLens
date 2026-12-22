@@ -831,7 +831,7 @@ class JobStore:
         """Apply only reviewed appearances, with the snapshot checked under the write lock."""
         columns = "id,workspace,tape_id,scene_id,embedding,quality,times,arc,rq,frontal,refined"
         action = edit.get("action")
-        if action not in ("assign", "unassign", "ignore", "ignore-all", "restore", "restore-all"):
+        if action not in ("assign", "create-person", "unassign", "ignore", "ignore-all", "restore", "restore-all"):
             raise ValueError("Unknown face action")
         with self._lock, self._immediate():
             state = self.media_faces(workspace, media_id)
@@ -867,7 +867,19 @@ class JobStore:
                     anchor = self._anchor(old, exclude=tid)
                     if anchor:
                         self._feedback("diff", tid, anchor)
-                if action == "unassign":
+                if action == "create-person":
+                    if track["name"] is not None:
+                        raise ValueError("Choose an unnamed appearance")
+                    name = edit.get("name")
+                    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+                        raise ValueError("Enter a name of 1 to 80 characters")
+                    name = name.strip()
+                    if any(p["name"].casefold() == name.casefold() for p in state["names"]):
+                        raise ValueError("Name already in use. Select the existing person instead.")
+                    # Never name the old cluster. Create and pin only this reviewed track.
+                    pid = self.face_person_create(workspace)
+                    sql("UPDATE face_persons SET name=?, anchor=? WHERE id=?", (name, tid, pid))
+                elif action == "unassign":
                     if track["name"] is None:
                         raise ValueError("Already unnamed")
                     pid = self.face_person_create(workspace)

@@ -230,6 +230,10 @@ Wszystko działa na Twoim własnym Linuksie, bez chmury.
   w katalogu i przejrzeć twarze. Kliknij znacznik czasu, aby odtworzyć fragment
   filmu. Zmiana przypisania dotyczy tylko danego wystąpienia twarzy i wszystkich
   znaczników czasu na jej karcie.
+- Aby dodać osobę w widoku **Szczegóły**, kliknij **Przypisz** przy nienazwanej
+  twarzy, wybierz **+ Nowa osoba**, ponownie kliknij **Przypisz** i wpisz imię.
+  Zmiana dotyczy tylko tego wystąpienia. Nową osobę możesz od razu wybrać
+  dla innych twarzy. Jeśli imię już istnieje, wybierz je z listy.
 - **Ignoruj wszystkie nienazwane** pomija nazwane osoby i dotyczy tylko bieżącego
   zdjęcia lub filmu. Możesz też zignorować pojedyncze wystąpienie. W sekcji
   **Ignorowane twarze** przywrócisz jedną lub wszystkie twarze jako nienazwane.
