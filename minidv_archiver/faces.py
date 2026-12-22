@@ -511,7 +511,8 @@ def person_detail(store, person_id: int) -> dict | None:
         out.append(s)
     out.sort(key=lambda s: ((s["date"] or "9999"), s["time"] or "", s["tape_id"], s["scene_id"]))
     # each face carries its scene's recording date/time, for the person's timeline
-    return {**p, "tracks": [{"id": t["id"], "tape_id": t["tape_id"], "scene_id": t["scene_id"],
+    return {**p, "membership": store.membership(p["name"], [t["id"] for t in tracks]),
+            "tracks": [{"id": t["id"], "tape_id": t["tape_id"], "scene_id": t["scene_id"],
                              "quality": t["quality"], "first": min(t["times"]) if t["times"] else 0,
                              "date": scenes[(t["tape_id"], t["scene_id"])]["date"],
                              "time": scenes[(t["tape_id"], t["scene_id"])]["time"]}
@@ -528,7 +529,8 @@ def status(config, store, workspace: str) -> dict:
     media = store.media_items(workspace)
     total += len(media)
     tape_ids.add(MEDIA_TAPE)
-    return {"available": available(), "enabled": config.faces_enabled, "scan_at": config.faces_scan_at,
+    return {"available": available(), "enabled": config.faces_enabled, "protect_named": store.protect_named,
+            "scan_at": config.faces_scan_at,
             "scanned": store.face_scanned_count(tape_ids), "scenes": total,
             "scan": store.get_build(FACES_KEY)}
 

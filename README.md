@@ -139,11 +139,19 @@ involved.
   - *⇄ Same person as…* merges by picking from a list;
   - **✕** on a face means "not this person";
   - you can hide strangers.
+- **Protect named people.** Set `MINIDV_FACES_PROTECT_NAMED=1` in your private
+  `.env` and recreate both the API and converter with the same setting.
+  Look for **Named people protected** on the People page. Scans and regrouping
+  leave named assignments intact. A scene containing a protected face is
+  skipped when a new model would otherwise replace its detections.
+  In **To confirm**, open the suggested group to review it before choosing
+  **Yes**. Approval adds the entire group. If either group has changed,
+  refresh and review again. You can still move or remove faces manually.
 - **Two passes.**
   1. A fast scan of new scenes (OpenCV YuNet + SFace). For each second of video it
      analyses the first frame that isn't blurred.
   2. A detailed pass goes back to every face it found, scores each view (frontal, sharp,
-     large) and embeds the best few with ArcFace. It then regroups everyone from scratch:
+     large) and embeds the best few with ArcFace. It then regroups unprotected faces:
      - two faces in the same frame are never the same person;
      - profile or blurry faces join someone only when it's a clear match;
      - **your merges, removals and names are hard rules** that regrouping never breaks.
@@ -341,6 +349,7 @@ with defaults. The ones you're most likely to touch:
 | `MINIDV_STABILIZE_SHAKINESS` / `_SMOOTHING` | `8` / `20` | vidstab strength for the *Stabilization* checkbox |
 | `MINIDV_UPSCALE_FACTOR` / `_SCALER` | `2` / `ewa_lanczos4sharpest` | the *Higher resolution* checkbox |
 | `MINIDV_FACES` | `1` | `0` turns face recognition off |
+| `MINIDV_FACES_PROTECT_NAMED` | `0` | `1` keeps automatic scans from adding or removing faces on named people |
 | `MINIDV_FACES_SCAN_AT` | `03:00` | daily scan of new scenes (local time); empty = manual only |
 | `MINIDV_FACES_THREADS` | `1` | CPU threads for the face scan (`2` is about twice as fast) |
 | `MINIDV_FACES_CLUSTER` | `0.24` | how readily faces are grouped (lower = fewer split people, more mixed ones) |

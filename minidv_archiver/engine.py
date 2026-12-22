@@ -82,7 +82,7 @@ class Engine:
         self.camera = Camera(config.camera_guid)
         self.lock = threading.RLock()
         self.proc_cv = threading.Condition(self.lock)
-        self.store = JobStore(config.state / "jobs.db")
+        self.store = JobStore(config.state / "jobs.db", protect_named=config.faces_protect_named)
         self.capture_tape: str | None = None   # this process's live capture (grabber/all)
         self.capture_proc: subprocess.Popen | None = None
         self.capture_cancel = threading.Event()
@@ -624,19 +624,19 @@ class Engine:
             p["suggest"] = face_refine.suggestions(self.config, self.store, p["workspace"]).get(person_id)
         return p
 
-    def update_person(self, person_id: int, *, name=None, hidden=None, group=None) -> dict:
+    def update_person(self, person_id: int, *, name=None, hidden=None, group=None, membership=None) -> dict:
         p = self.store.face_person(person_id)
         if not p:
             raise FileNotFoundError("nie ma takiej osoby")
         if name is not None:
             name = str(name).strip()[:80]
             other = name and self.store.face_person_by_name(p["workspace"], name, exclude=person_id)
-            if other:
+            if other and not self.store.protect_named:
                 # same name as someone already in this workspace = the same person (iPhone-style)
                 return self.merge_persons(person_id, other)
         if group is not None:
             group = str(group).strip()[:40]
-        self.store.face_person_update(person_id, name=name, hidden=hidden, group=group)
+        self.store.face_person_update(person_id, name=name, hidden=hidden, group=group, membership=membership)
         return self.store.face_person(person_id)
 
     def face_suggestions(self, workspace: str | None) -> list[dict]:
@@ -677,10 +677,10 @@ class Engine:
         self.store.face_reject_pair(person_id, other_id)
         return {"person": person_id, "not": other_id}
 
-    def merge_persons(self, src: int, dst: int) -> dict:
+    def merge_persons(self, src: int, dst: int, *, source_version=None, target_version=None) -> dict:
         if src == dst:
             raise ValueError("to ta sama osoba")
-        self.store.face_merge(src, dst)
+        self.store.face_merge(src, dst, source_version=source_version, target_version=target_version)
         self.store.memories_move(src, dst)                 # its films now belong to the merged person
         faces.recompute_person(self.store, dst)
         return self.store.face_person(dst)

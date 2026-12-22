@@ -95,6 +95,7 @@ class Config:
     # Docker image; `pip install .[faces]` on bare metal). The daily scan starts at
     # MINIDV_FACES_SCAN_AT local time (default_recording_tz) and only picks up
     # scenes not scanned yet; empty disables the schedule (manual scans still work).
+    faces_protect_named: bool = os.getenv("MINIDV_FACES_PROTECT_NAMED", "0") == "1"
     faces_enabled: bool = os.getenv("MINIDV_FACES", "1") == "1"
     faces_scan_at: str = os.getenv("MINIDV_FACES_SCAN_AT", "03:00")
     # where the two ONNX models live (downloaded + sha256-checked on first scan if

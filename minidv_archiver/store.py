@@ -14,6 +14,7 @@ Nothing here touches the archive under ``tapes/`` — that stays plain files.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
@@ -186,7 +187,8 @@ def now() -> str:
 
 
 class JobStore:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, *, protect_named: bool = False):
+        self.protect_named = protect_named
         self.path = str(path)
         self._lock = threading.RLock()
         self._orphans: list = []          # clips of media files that changed (see media_seen)
@@ -576,8 +578,13 @@ class JobStore:
 
     def face_scanned_keys(self, model: str) -> set[tuple[str, str]]:
         with self._lock:
-            return {(r[0], r[1]) for r in self._conn.execute(
-                "SELECT tape_id, scene_id FROM face_scanned WHERE model=?", (model,))}
+            done = set(self._conn.execute("SELECT tape_id, scene_id FROM face_scanned WHERE model=?", (model,)))
+            if self.protect_named:
+                # Replacing a scene deletes every track, including reviewed ones.
+                done.update(self._conn.execute(
+                    "SELECT t.tape_id,t.scene_id FROM face_tracks t JOIN face_persons p "
+                    "ON p.id=t.person_id WHERE p.name IS NOT NULL"))
+            return done
 
     def face_scanned_count(self, tape_ids: set[str] | None = None) -> int:
         with self._lock:
@@ -587,7 +594,8 @@ class JobStore:
     def face_person_centroids(self, workspace: str) -> list[tuple[int, bytes, int]]:
         with self._lock:
             return [tuple(r) for r in self._conn.execute(
-                "SELECT id, centroid, n FROM face_persons WHERE workspace=? AND centroid IS NOT NULL", (workspace,))]
+                "SELECT id, centroid, n FROM face_persons WHERE workspace=? AND centroid IS NOT NULL "
+                "AND (?=0 OR name IS NULL)", (workspace, self.protect_named))]
 
     def face_person_create(self, workspace: str, centroid: bytes | None = None, n: int = 0) -> int:
         with self._lock:
@@ -605,8 +613,15 @@ class JobStore:
         new track ids (same order), or None — nothing written — if a person a track
         points at was merged/deleted meanwhile (the caller re-matches and retries)."""
         with self._lock, self._immediate():
+            # The operator can name someone between detection and this transaction.
+            if self.protect_named and self._conn.execute(
+                    "SELECT 1 FROM face_tracks t JOIN face_persons p ON t.person_id=p.id "
+                    "WHERE t.tape_id=? AND t.scene_id=? AND p.name IS NOT NULL LIMIT 1",
+                    (tape_id, scene_id)).fetchone():
+                return None
             for t in tracks:
-                if not self._conn.execute("SELECT 1 FROM face_persons WHERE id=?", (t["person_id"],)).fetchone():
+                if not self._conn.execute("SELECT 1 FROM face_persons WHERE id=? AND (?=0 OR name IS NULL)",
+                                          (t["person_id"], self.protect_named)).fetchone():
                     return None
             self._conn.execute("DELETE FROM face_tracks WHERE tape_id=? AND scene_id=?", (tape_id, scene_id))
             ids = []
@@ -622,15 +637,27 @@ class JobStore:
                 "scanned_at=excluded.scanned_at", (tape_id, scene_id, model, len(tracks), now()))
             return ids
 
+    @staticmethod
+    def membership(name, ids):
+        """Version of the exact group shown for approval, independent of ordering."""
+        return hashlib.sha256(json.dumps([name, sorted(ids)]).encode()).hexdigest()
+
+    def _check_membership(self, pid, name, expected):
+        if self.protect_named:
+            ids = [r[0] for r in self._conn.execute("SELECT id FROM face_tracks WHERE person_id=?", (pid,))]
+            if expected != self.membership(name, ids):
+                raise ValueError("Group changed. Refresh and review the faces again.")
+
     def face_persons(self, workspace: str) -> list[dict]:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT p.id, p.name, p.hidden, COUNT(t.id), COUNT(DISTINCT t.tape_id || '/' || t.scene_id), "
-                "(SELECT id FROM face_tracks WHERE person_id=p.id ORDER BY COALESCE(rq, quality) DESC LIMIT 1), p.grp "
+                "(SELECT id FROM face_tracks WHERE person_id=p.id ORDER BY COALESCE(rq, quality) DESC LIMIT 1), p.grp, group_concat(t.id) "
                 "FROM face_persons p LEFT JOIN face_tracks t ON t.person_id=p.id "
                 "WHERE p.workspace=? GROUP BY p.id", (workspace,)).fetchall()
         return [{"id": r[0], "name": r[1], "hidden": bool(r[2]), "tracks": r[3], "scenes": r[4], "cover": r[5],
-                 "group": r[6]} for r in rows]
+                 "group": r[6], "membership": self.membership(r[1], map(int, r[7].split(",")) if r[7] else [])}
+                for r in rows]
 
     def face_scene_people(self) -> dict[tuple[str, str], dict[int, list[int]]]:
         """{(tape_id, scene_id): {person_id: [seconds on screen]}} for every scene
@@ -667,8 +694,15 @@ class JobStore:
                                    (track_id,)).fetchone()
         return {"id": r[0], "person_id": r[1], "workspace": r[2], "tape_id": r[3], "scene_id": r[4]} if r else None
 
-    def face_person_update(self, person_id: int, *, name=None, hidden=None, group=None) -> None:
-        with self._lock:
+    def face_person_update(self, person_id: int, *, name=None, hidden=None, group=None, membership=None) -> None:
+        with self._lock, self._immediate():
+            if name is not None and self.protect_named:
+                row = self._conn.execute("SELECT name FROM face_persons WHERE id=?", (person_id,)).fetchone()
+                if not row:
+                    raise FileNotFoundError("Person no longer exists")
+                self._check_membership(person_id, row[0], membership)
+                if name and self.face_person_by_name(self.face_person(person_id)["workspace"], name, person_id):
+                    raise ValueError("Name already in use. Review and approve a merge instead.")
             # naming / hiding / grouping = "this face is somebody": pin the face the
             # operator was looking at, so re-clustering knows which new group it belongs to
             self._anchor(person_id)
@@ -676,6 +710,7 @@ class JobStore:
                 self._conn.execute("UPDATE face_persons SET grp=? WHERE id=?", (group or None, person_id))
             if name is not None:
                 self._conn.execute("UPDATE face_persons SET name=? WHERE id=?", (name or None, person_id))
+                self._bump_faces_gen()
             if hidden is not None:
                 self._conn.execute("UPDATE face_persons SET hidden=? WHERE id=?", (int(bool(hidden)), person_id))
 
@@ -686,7 +721,7 @@ class JobStore:
                 (workspace, name, exclude or -1)).fetchone()
         return r[0] if r else None
 
-    def face_merge(self, src: int, dst: int) -> None:
+    def face_merge(self, src: int, dst: int, *, source_version=None, target_version=None) -> None:
         """Fold person ``src`` into ``dst`` (same workspace only). ``dst`` keeps
         its name, or takes ``src``'s if it had none."""
         with self._lock, self._immediate():
@@ -696,6 +731,8 @@ class JobStore:
                 raise FileNotFoundError("nie ma takiej osoby")
             if a[0] != b[0]:
                 raise ValueError("nie można łączyć osób z różnych workspace")
+            self._check_membership(src, a[1], source_version)
+            self._check_membership(dst, b[1], target_version)
             ca, cb = self._anchor(src), self._anchor(dst)
             if ca and cb:
                 self._feedback("same", ca, cb)
@@ -743,8 +780,11 @@ class JobStore:
             else:
                 where, args = (f"tape_id=? AND scene_id IN ({','.join('?' * len(scene_ids))})",
                                [tape_id, *scene_ids])
-            rows = self._conn.execute(f"SELECT id, person_id FROM face_tracks WHERE {where}", args).fetchall()
-            self._conn.execute(f"DELETE FROM face_tracks WHERE {where}", args)
+            track_filter = where
+            if self.protect_named and tape_id == "@media":
+                track_filter += " AND person_id NOT IN (SELECT id FROM face_persons WHERE name IS NOT NULL)"
+            rows = self._conn.execute(f"SELECT id, person_id FROM face_tracks WHERE {track_filter}", args).fetchall()
+            self._conn.execute(f"DELETE FROM face_tracks WHERE {track_filter}", args)
             self._conn.execute(f"DELETE FROM face_scanned WHERE {where}", args)
             persons = {r[1] for r in rows}
             self._conn.execute("DELETE FROM face_persons WHERE name IS NULL AND id NOT IN "
@@ -872,6 +912,17 @@ class JobStore:
             cur = self._conn.execute("SELECT v FROM meta WHERE k='faces_gen'").fetchone()
             if int(cur[0] if cur else 0) != gen:
                 return False
+            if self.protect_named:
+                # Fail closed even if a stale planner proposes a protected source or target.
+                locked = set()
+                named = set()
+                for pid, tid in self._conn.execute(
+                        "SELECT p.id,t.id FROM face_persons p LEFT JOIN face_tracks t ON t.person_id=p.id "
+                        "WHERE p.name IS NOT NULL"):
+                    named.add(pid)
+                    locked.add(tid)
+                if any(g["person_id"] in named or not locked.isdisjoint(g["tracks"]) for g in groups):
+                    return False
             for g in groups:
                 pid = g["person_id"]
                 if pid is None or not self._conn.execute("SELECT 1 FROM face_persons WHERE id=?", (pid,)).fetchone():

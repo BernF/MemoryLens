@@ -668,14 +668,19 @@ def recluster(config, store, workspace: str) -> dict:
     for _attempt in range(3):
         gen = store.faces_gen()
         tracks = store.face_workspace_tracks(workspace)
+        touched = store.face_touched_persons(workspace)
+        protected = {p["id"] for p in touched if p["name"] and store.protect_named}
+        if protected:
+            tracks = [t for t in tracks if t["person_id"] not in protected]
+            touched = [p for p in touched if p["id"] not in protected]
         if not tracks:
-            return {"persons": 0, "tracks": 0}
-        groups = plan_clusters(tracks, store.face_feedback(), store.face_touched_persons(workspace),
+            return {"persons": len(protected), "tracks": 0}
+        groups = plan_clusters(tracks, store.face_feedback(), touched,
                                core_frontal=config.faces_core_frontal, cluster_t=config.faces_cluster_t,
                                attach_t=config.faces_attach_t, attach_margin=config.faces_attach_margin,
                                reject_t=config.faces_reject_t)
         if store.face_apply_clusters(workspace, gen, groups):
             for g in groups:
                 recompute_person(store, g["person_id"])
-            return {"persons": len(groups), "tracks": len(tracks)}
+            return {"persons": len(groups) + len(protected), "tracks": len(tracks)}
     return {"persons": None, "tracks": len(tracks)}

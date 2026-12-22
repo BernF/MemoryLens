@@ -1054,6 +1054,7 @@ function renderFaceBar() {
   const pct = running && typeof b.progress === 'number' ? Math.round(b.progress * 100) : null;
   $('#faceBar').innerHTML = `<div class="flex flex-wrap items-center gap-3 text-theme-xs text-gray-500 dark:text-gray-400">
       <span>${L('people.scanned', { n: st.scanned, total: st.scenes })}</span>
+      ${st.protect_named ? `<span class="font-medium text-brand-600 dark:text-brand-400">${L('people.protected')}</span>` : ''}
       ${st.scan_at ? `<span>${L('people.auto', { at: st.scan_at })}</span>` : ''}
       ${running
         ? `<span class="font-mono text-gray-700 dark:text-gray-200">${b.status === 'QUEUED' ? L('build.st.QUEUED') : `${b.stage ? L('people.stage', { n: b.stage, name: L('people.stage' + b.stage) }) + ' · ' : ''}${pct ?? 0}%`}${b.detail ? ' · ' + esc(b.detail) : ''}${b.eta_s ? ' · ' + L('job.eta', { t: fmtDuration(b.eta_s) }) : ''}</span>
@@ -1142,10 +1143,10 @@ function suggestCard(p) {
     <div class="min-w-0 flex-1">
       <div class="text-theme-xs text-gray-400">${L('people.sugIs')}</div>
       <div class="flex items-center gap-1.5">${avatar(s.cover, 'h-7 w-7 shrink-0')}<b class="text-theme-sm leading-tight text-gray-800 dark:text-white/90">${esc(s.name)}?</b></div>
-      <div class="text-[11px] text-gray-400">${nRec(p.scenes)}</div>
+      <div class="text-[11px] text-gray-400">${L('people.faces', { n: p.tracks })} · ${nRec(p.scenes)}</div>
     </div>
     <div class="flex shrink-0 flex-col gap-1">
-      <button data-sugg-yes="${p.id}:${s.id}" class="${BTN_PRIMARY}">${L('people.sugYes')}</button>
+      <button data-membership="${p.membership}" data-sugg-yes="${p.id}:${s.id}" class="${BTN_PRIMARY}">${L('people.sugYes')}</button>
       <button data-sugg-no="${p.id}:${s.id}" class="${BTN}">${L('people.sugNo')}</button>
     </div>
   </div>`;
@@ -1184,7 +1185,7 @@ function renderPerson() {
         <div class="text-theme-xs text-gray-500 dark:text-gray-400">${nRec(p.scenes.length)}</div>
         ${p.suggest ? `<div class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-brand-500/40 bg-brand-50/60 px-3 py-1.5 text-theme-sm dark:bg-brand-500/[0.08]">
           ${L('people.sugIs')} ${avatar(p.suggest.cover, 'h-7 w-7')} <b class="text-gray-800 dark:text-white/90">${esc(p.suggest.name)}</b>?
-          <button data-sugg-yes="${p.id}:${p.suggest.id}" class="${BTN_PRIMARY}">${L('people.sugYes')}</button>
+          <button data-membership="${p.membership}" data-sugg-yes="${p.id}:${p.suggest.id}" class="${BTN_PRIMARY}">${L('people.sugYes')}</button>
           <button data-sugg-no="${p.id}:${p.suggest.id}" class="${BTN}">${L('people.sugNo')}</button>
         </div>` : ''}
         <div class="mt-2 flex flex-wrap items-center gap-2">
@@ -1590,6 +1591,12 @@ $('#peopleView').addEventListener('change', e => {
   personAction(async () => { await postJSON(`/api/persons/${p.id}`, { group }); people.list = null; await loadPeople(true); });
 });
 
+function approveMerge(id, version, target) {
+  return postJSON(`/api/persons/${id}/merge`, {
+    into: target.id, source_version: version, target_version: target.membership
+  });
+}
+
 async function personAction(fn) {
   try { await fn(); } catch (e) { alert(e.message); }
 }
@@ -1622,7 +1629,7 @@ $('#peopleView').addEventListener('click', e => {
     const [pid, other] = (yes || no).dataset[yes ? 'suggYes' : 'suggNo'].split(':').map(Number);
     (yes || no).disabled = true;
     personAction(async () => {
-      if (yes) await postJSON(`/api/persons/${pid}/merge`, { into: other });
+      if (yes) await approveMerge(pid, yes.dataset.membership, people.list.find(o => o.id === other));
       else await postJSON(`/api/persons/${pid}/reject`, { other });
       people.list = null;
       if (currentRoute().person === pid) go(yes ? '#osoby/' + other : '#osoby');   // the unnamed one is gone / done
@@ -1637,7 +1644,8 @@ $('#peopleView').addEventListener('click', e => {
     const clash = name.trim() && (people.list || []).find(o => o.id !== p.id && (o.name || '').toLowerCase() === name.trim().toLowerCase());
     if (clash && !confirm(L('people.confirmSameName', { name: clash.name }))) return;
     personAction(async () => {
-      const r = await postJSON(`/api/persons/${p.id}`, { name: name.trim() });
+      const r = clash ? await approveMerge(p.id, p.membership, clash)
+                      : await postJSON(`/api/persons/${p.id}`, { name: name.trim(), membership: p.membership });
       people.list = null; go('#osoby/' + r.id);     // r.id differs when the name merged two people
     });
     return;
@@ -1661,7 +1669,7 @@ $('#peopleView').addEventListener('click', e => {
     const dst = (people.list || []).find(o => o.id === +into.dataset.mergeInto);
     if (!confirm(L('people.confirmMerge', { name: dst && dst.name ? dst.name : L('people.unnamed') }))) return;
     personAction(async () => {
-      const r = await postJSON(`/api/persons/${p.id}/merge`, { into: +into.dataset.mergeInto });
+      const r = await approveMerge(p.id, p.membership, dst);
       people.merging = false; people.list = null; go('#osoby/' + r.id);   // p.id no longer exists
     });
     return;

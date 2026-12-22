@@ -363,17 +363,19 @@ class Handler(BaseHTTPRequestHandler):
             if len(cparts) == 3 and cparts[:2] == ["api", "persons"] and cparts[2].isdigit():
                 b = self.body()
                 return self.json(ENGINE.update_person(int(cparts[2]), name=b.get("name"), hidden=b.get("hidden"),
-                                                      group=b.get("group")))
+                                                      group=b.get("group"), membership=b.get("membership")))
             if len(cparts) == 4 and cparts[:2] == ["api", "persons"] and cparts[2].isdigit() and cparts[3] == "reject":
                 other = self.body().get("other")
                 if not isinstance(other, int):
                     return self.json({"error": "brak osoby"}, 400)
                 return self.json(ENGINE.reject_suggestion(int(cparts[2]), other))
             if len(cparts) == 4 and cparts[:2] == ["api", "persons"] and cparts[2].isdigit() and cparts[3] == "merge":
-                into = self.body().get("into")
+                b = self.body()
+                into = b.get("into")
                 if not isinstance(into, int):
                     return self.json({"error": "brak osoby docelowej"}, 400)
-                return self.json(ENGINE.merge_persons(int(cparts[2]), into))
+                return self.json(ENGINE.merge_persons(int(cparts[2]), into, source_version=b.get("source_version"),
+                                                       target_version=b.get("target_version")))
             if len(cparts) == 5 and cparts[:3] == ["api", "faces", "tracks"] and cparts[3].isdigit() and cparts[4] == "move":
                 pid = self.body().get("person_id")
                 if pid is not None and not isinstance(pid, int):
