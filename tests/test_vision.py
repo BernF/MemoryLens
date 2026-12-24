@@ -209,3 +209,53 @@ def test_frame_for_a_result_card(tmp_path):
     r, g, b = Image.open(p).convert("RGB").resize((1, 1)).getpixel((0, 0))
     assert b > 150 and r < 80                                          # blue part of the film
     assert vision.frame_jpg(cfg, s, "../etc", "passwd", 0) is None
+
+
+def test_tag_counts_without_catalog_or_file_checks(tmp_path, vocab, monkeypatch):
+    cfg = Config(storage=tmp_path)
+    cfg.ensure_dirs()
+    store = JobStore(cfg.state / "jobs.db")
+    svc = vision.VisionService(cfg, store)
+    monkeypatch.setattr(vision, "catalog", lambda *_: pytest.fail("unexpected catalog build"))
+    assert all(t["count"] == 0 for t in svc.tags())
+    for i, fields in enumerate([{}, {"split": 1}, {"status": "new"}, {"proxy": 1},
+                                {"playable": 0}, {"playable": 1}], 1):
+        store.media_seen(str(i), name=str(i), album="", kind="photo" if i < 4 else "video",
+                         size=1, mtime=1, workspace="default")
+        store.media_update(i, **{"status": "ready", **fields})
+    store.put_index("tape", "sig", {"tape_id": "tape", "workspace": "other",
+                                   "_index": {"scenes": [{"scene_id": "a"}]}})
+    spans = [("red", 0, 1, 1), ("red", 4, 5, 1)]
+    tags = {(ml.MEDIA_TAPE, str(i)): spans for i in range(1, 8)}
+    tags.update({("tape", "a"): spans, ("tape", "deleted"): spans})
+    svc.db.replace_all_tags(tags)
+    assert {t["id"]: t["count"] for t in svc.tags()} == {"red": 3, "blue": 0}
+    assert {t["id"]: t["count"] for t in svc.tags("other")} == {"red": 1, "blue": 0}
+    store.close()
+
+
+def test_concurrent_catalog_reads_share_build(tmp_path, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = JobStore(tmp_path / "jobs.db")
+    entered, release = threading.Event(), threading.Event()
+    builds = []
+
+    def build(*_):
+        builds.append(1)
+        entered.set()
+        assert release.wait(5)
+        return {}
+
+    monkeypatch.setattr(vision, "_build_catalog", build)
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(vision.catalog, None, store)
+        assert entered.wait(5)
+        second = pool.submit(vision.catalog, None, store)
+        release.set()
+        assert first.result() is second.result()
+    assert len(builds) == 1
+    vision.catalog(None, store, max_age=0)
+    assert len(builds) == 2
+    store.close()

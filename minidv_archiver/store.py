@@ -659,6 +659,15 @@ class JobStore:
             if expected != self.membership(name, ids):
                 raise ValueError("Group changed. Refresh and review the faces again.")
 
+    def named_people(self, workspace: str) -> list[dict]:
+        """Search needs only names and cover IDs, without membership or scene counts."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT p.id, p.name, (SELECT id FROM face_tracks WHERE person_id=p.id "
+                "ORDER BY COALESCE(rq, quality) DESC LIMIT 1) FROM face_persons p "
+                "WHERE p.workspace=? AND p.name IS NOT NULL AND p.name!=''", (workspace,)).fetchall()
+        return [{"id": pid, "name": name, "cover": cover} for pid, name, cover in rows]
+
     def face_persons(self, workspace: str) -> list[dict]:
         with self._lock:
             rows = self._conn.execute(
@@ -1322,6 +1331,21 @@ class JobStore:
     def media_get(self, media_id: int) -> dict | None:
         rows = self._media_rows("WHERE id=?", (media_id,))
         return rows[0] if rows else None
+
+    def basket_media(self, workspace: str, media_tape: str) -> list[dict]:
+        return self._media_rows(
+            f"WHERE workspace=? AND status='ready' AND {_VISIBLE} AND id IN "
+            "(SELECT scene_id FROM basket WHERE workspace=? AND tape_id=?)",
+            (workspace, workspace, media_tape))
+
+    def searchable_media_ids(self, workspace: str) -> set[str]:
+        """Use recorded playback readiness for tag counts, without probing files."""
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT id FROM media WHERE workspace=? AND status='ready' AND {_VISIBLE} "
+                "AND (kind='photo' OR (kind='video' AND (playable=1 OR proxy=1)))",
+                (workspace,)).fetchall()
+        return {str(row[0]) for row in rows}
 
     def media_ready(self) -> list[dict]:
         return self._media_rows(f"WHERE status='ready' AND {_VISIBLE} ORDER BY id")

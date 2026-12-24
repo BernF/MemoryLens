@@ -75,3 +75,26 @@ def test_basket_keeps_moments_and_exports_clips_with_a_list(tmp_path):
     assert e.basket(None) == []
     with pytest.raises(FileNotFoundError):
         e.basket_export(None)
+
+
+def test_basket_reads_only_selected_media_and_tapes(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from minidv_archiver.store import JobStore
+
+    cfg = Config(storage=tmp_path)
+    cfg.ensure_dirs()
+    store = JobStore(cfg.state / "jobs.db")
+    engine = SimpleNamespace(config=cfg, store=store)
+    monkeypatch.setattr(store, "media_ready", lambda: pytest.fail("read entire library"))
+    monkeypatch.setattr(store, "list_index", lambda: pytest.fail("read all tapes"))
+    assert Engine.basket(engine, None) == []
+    for i in (1, 2):
+        store.media_seen(str(i), album="", name=str(i), kind="photo", size=1, mtime=1, workspace="default")
+        store.media_update(i, status="ready")
+    store.put_index("tape", "sig", {"tape_id": "tape", "_index": {"scenes": [{"scene_id": "a"}]}})
+    store.basket_add("default", ml.MEDIA_TAPE, "2", 0, 0)
+    store.basket_add("default", "tape", "a", 0, 1)
+    store.basket_add("default", "missing", "b", 0, 1)
+    assert [row["id"] for row in store.basket_media("default", ml.MEDIA_TAPE)] == [2]
+    assert [row["kind"] for row in Engine.basket(engine, None)] == ["photo", "dv", None]
+    store.close()

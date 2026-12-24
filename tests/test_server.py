@@ -35,3 +35,20 @@ def test_content_type_covers_archive_extensions(tmp_path, monkeypatch):
     assert srv.content_type("0001_x.dv.zst") == "application/zstd"
     assert srv.content_type("tape.sha256") == "text/plain"
     assert srv.content_type("0001_x.mp4") == "video/mp4"
+
+
+def test_search_people_returns_only_named_options_in_workspace(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from minidv_archiver.store import JobStore
+
+    srv = _server(tmp_path, monkeypatch)
+    store = JobStore(tmp_path / "jobs.db")
+    monkeypatch.setattr(srv, "ENGINE", SimpleNamespace(store=store))
+    store.face_person_create("default")
+    for ws in ("default", "other"):
+        pid = store.face_person_create(ws)
+        store.face_person_update(pid, name="Example")
+        path = "/api/persons/named" + ("?workspace=other" if ws == "other" else "")
+        request = SimpleNamespace(path=path, json=lambda data: data)
+        assert srv.Handler.do_GET(request) == [{"id": pid, "name": "Example", "cover": None}]
+    store.close()

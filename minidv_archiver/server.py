@@ -135,6 +135,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(ENGINE.duplicates(workspace))
             if path == "/api/faces/status":
                 return self.json(ENGINE.faces_status(workspace))
+            if path == "/api/persons/named":
+                return self.json(ENGINE.store.named_people(workspace or "default"))
             if path == "/api/persons":
                 return self.json(ENGINE.persons(workspace))
             if path == "/api/media/status":

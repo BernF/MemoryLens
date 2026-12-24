@@ -77,6 +77,7 @@ function setWorkspace(name) {
   people.list = null; people.person = null; people.merging = false; people.groupFilter = "";
   if (currentRoute().section === 'osoby') go('#osoby');
   if (currentRoute().section === 'details') go('#media');
+  if (currentRoute().section === 'szukaj') openSearch();
   refresh();
 }
 async function loadWorkspaces() {
@@ -2311,14 +2312,37 @@ const srch = { tags: null, cats: {}, q: '', inc: new Set(), exc: new Set(), kind
   basket: [], exportTok: null, people: null };
 const KIND_ICON = { dv: '📼', dvd: '📀', video: '🎬', photo: '📷' };
 let visionPoll = 0, lastBuilds = [];
+let searchLoad = 0;
 async function openSearch() {
-  renderSearchForm(); renderBasket(); loadVisionStatus();
+  const load = ++searchLoad, ws = currentWorkspace;
+  const active = () => load === searchLoad && ws === currentWorkspace && currentRoute().section === 'szukaj';
+  if (srch.workspace !== ws) {
+    srch.workspace = ws;
+    srch.with.clear(); srch.without.clear(); srch.res = null; srch.basket = [];
+    $('#searchView').innerHTML = '';
+  }
+  srch.tags = srch.people = srch.tagsError = srch.peopleError = null;
+  renderSearchForm(); renderBasket(); loadVisionStatus(); loadBasket();
+
+  // Update only the controls that have loaded, preserving text and focus elsewhere.
+  api('/api/vision/tags' + wsQS()).then(tags => {
+    if (!active()) return;
+    srch.tags = tags;
+    renderSearchTags();
+  }, e => {
+    if (!active()) return;
+    srch.tagsError = e.message;
+    renderSearchTags();
+  });
   try {
-    const [tags, people] = await Promise.all([api('/api/vision/tags' + wsQS()), api('/api/persons' + wsQS())]);
-    srch.tags = tags; srch.people = people.filter(p => p.name).sort((a, b) => a.name.localeCompare(b.name));
-  } catch (e) { srch.tags = []; srch.tagsError = e.message; }
-  renderSearchForm();
-  loadBasket();
+    const people = await api('/api/persons/named' + wsQS());
+    if (!active()) return;
+    srch.people = people.sort((a, b) => a.name.localeCompare(b.name));
+  } catch (e) {
+    if (!active()) return;
+    srch.peopleError = e.message;
+  }
+  renderSearchPeople();
   if (srch.dirty && srch.res) { srch.dirty = false; await runSearch(); }
 }
 async function loadVisionStatus() {
@@ -2326,7 +2350,10 @@ async function loadVisionStatus() {
   const bar = $('#visionBar');
   let st;
   try { st = await api('/api/vision/status'); } catch (e) { st = { error: e.message }; }
-  srch.cats = st.categories || srch.cats;
+  if (st.categories && !Object.keys(srch.cats).length) {
+    srch.cats = st.categories;
+    if (srch.tags) renderSearchTags();
+  }
   const pr = st.progress || {}, live = pr.status === 'RUNNING';
   const share = pr.total ? ` · ${L(pr.stage === 'distill' ? 'search.queue2' : 'search.queue', { done: pr.done || 0, total: pr.total })}` : '';
   bar.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-theme-xs text-gray-500 dark:text-gray-400">
@@ -2350,13 +2377,29 @@ function personChips(set, attr) {
   return [...set].map(id => { const p = (srch.people || []).find(x => x.id === id);
     return `<span class="inline-flex items-center gap-1 rounded-full bg-gray-100 py-0.5 pl-0.5 pr-2 text-theme-xs dark:bg-white/[0.06]">${avatar(p && p.cover, 'h-5 w-5')}${esc(p ? p.name : '#' + id)}<button type="button" data-${attr}-del="${id}" class="text-gray-400 hover:text-error-500">✕</button></span>`; }).join('');
 }
-function renderSearchForm() {
-  const box = $('#searchForm'), lang = window.i18n.lang === 'pl' ? 'pl' : 'en';
+const searchSelect = cls => `h-8 rounded-lg border border-gray-300 bg-white px-2 text-theme-xs text-gray-700 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200 ${cls || ''}`;
+function renderSearchPeople() {
+  const pick = (id, set) => `<select id="${id}" class="${searchSelect()}" ${srch.people ? '' : 'disabled'}><option value="">${L(srch.people || srch.peopleError ? 'search.addPerson' : 'loading')}</option>${(srch.people || []).filter(p => !set.has(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>`;
+  $('#searchPeople').innerHTML = `
+      <div><div class="mb-1 font-semibold">${L('search.with')}</div><div class="flex flex-wrap items-center gap-1.5">${personChips(srch.with, 'with')} ${pick('searchWith', srch.with)}</div></div>
+      <div><div class="mb-1 font-semibold">${L('search.without')}</div><div class="flex flex-wrap items-center gap-1.5">${personChips(srch.without, 'without')} ${pick('searchWithout', srch.without)}</div></div>
+      ${srch.peopleError ? `<p class="text-theme-xs text-error-500">${esc(srch.peopleError)}</p>` : ''}`;
+}
+function renderSearchTags() {
+  const lang = window.i18n.lang === 'pl' ? 'pl' : 'en';
   const tags = srch.tags || [];
   const byCat = {};
   tags.filter(t => srch.allTags || t.count || srch.inc.has(t.id) || srch.exc.has(t.id)).forEach(t => (byCat[t.cat] = byCat[t.cat] || []).push(t));
-  const sel = cls => `h-8 rounded-lg border border-gray-300 bg-white px-2 text-theme-xs text-gray-700 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200 ${cls || ''}`;
-  const pick = (id, set) => `<select id="${id}" class="${sel()}"><option value="">${L('search.addPerson')}</option>${(srch.people || []).filter(p => !set.has(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>`;
+  $('#searchTags').innerHTML = `
+      <div class="mb-1 flex items-center gap-3 text-theme-xs"><b class="text-gray-700 dark:text-gray-200">${L('search.tags')}</b>
+        <label class="inline-flex items-center gap-1 text-gray-500"><input type="checkbox" id="searchAllTags" ${srch.allTags ? 'checked' : ''}> ${L('search.allTags')}</label>
+        ${srch.inc.size || srch.exc.size ? `<button type="button" id="searchTagsClear" class="${LINK}">${L('search.clearTags')}</button>` : ''}</div>
+      ${srch.tagsError ? `<p class="text-theme-xs text-error-500">${esc(srch.tagsError)}</p>` : !tags.length ? `<p class="text-theme-xs text-gray-400">${srch.tags ? L('search.noTags') : L('loading')}</p>` : ''}
+      ${Object.keys(srch.cats).filter(c => byCat[c]).map(c => `<div class="mt-2"><div class="mb-1 text-theme-xs text-gray-400">${esc(srch.cats[c][lang])}</div><div class="flex flex-wrap gap-1.5">${byCat[c].map(tagChip).join('')}</div></div>`).join('')}
+    `;
+}
+function renderSearchForm() {
+  const box = $('#searchForm');
   box.innerHTML = `
     <form id="searchGo" class="flex gap-2">
       <input id="searchQ" value="${esc(srch.q)}" placeholder="${L('search.ph')}" class="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-theme-sm text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-white/90">
@@ -2367,18 +2410,13 @@ function renderSearchForm() {
       <div><div class="mb-1 font-semibold">${L('search.kinds')}</div>
         ${['dv', 'dvd', 'video', 'photo'].map(k => `<label class="mr-3 inline-flex items-center gap-1.5"><input type="checkbox" data-kind="${k}" ${srch.kinds.has(k) ? 'checked' : ''}> ${KIND_ICON[k]} ${L('search.kind.' + k)}</label>`).join('')}</div>
       <div><div class="mb-1 font-semibold">${L('search.period')}</div>
-        <input id="searchFrom" value="${esc(srch.from)}" placeholder="${L('search.fromPh')}" class="${sel('w-28')}"> – <input id="searchTo" value="${esc(srch.to)}" placeholder="${L('search.toPh')}" class="${sel('w-28')}">
-        <select id="searchSort" class="${sel('ml-2')}"><option value="score" ${srch.sort === 'score' ? 'selected' : ''}>${L('search.sortScore')}</option><option value="date" ${srch.sort === 'date' ? 'selected' : ''}>${L('search.sortDate')}</option></select></div>
-      <div><div class="mb-1 font-semibold">${L('search.with')}</div><div class="flex flex-wrap items-center gap-1.5">${personChips(srch.with, 'with')} ${pick('searchWith', srch.with)}</div></div>
-      <div><div class="mb-1 font-semibold">${L('search.without')}</div><div class="flex flex-wrap items-center gap-1.5">${personChips(srch.without, 'without')} ${pick('searchWithout', srch.without)}</div></div>
+        <input id="searchFrom" value="${esc(srch.from)}" placeholder="${L('search.fromPh')}" class="${searchSelect('w-28')}"> – <input id="searchTo" value="${esc(srch.to)}" placeholder="${L('search.toPh')}" class="${searchSelect('w-28')}">
+        <select id="searchSort" class="${searchSelect('ml-2')}"><option value="score" ${srch.sort === 'score' ? 'selected' : ''}>${L('search.sortScore')}</option><option value="date" ${srch.sort === 'date' ? 'selected' : ''}>${L('search.sortDate')}</option></select></div>
+      <div id="searchPeople" style="display:contents"></div>
     </div>
-    <div class="mt-4">
-      <div class="mb-1 flex items-center gap-3 text-theme-xs"><b class="text-gray-700 dark:text-gray-200">${L('search.tags')}</b>
-        <label class="inline-flex items-center gap-1 text-gray-500"><input type="checkbox" id="searchAllTags" ${srch.allTags ? 'checked' : ''}> ${L('search.allTags')}</label>
-        ${srch.inc.size || srch.exc.size ? `<button type="button" id="searchTagsClear" class="${LINK}">${L('search.clearTags')}</button>` : ''}</div>
-      ${srch.tagsError ? `<p class="text-theme-xs text-error-500">${esc(srch.tagsError)}</p>` : !tags.length ? `<p class="text-theme-xs text-gray-400">${srch.tags ? L('search.noTags') : L('loading')}</p>` : ''}
-      ${Object.keys(srch.cats).filter(c => byCat[c]).map(c => `<div class="mt-2"><div class="mb-1 text-theme-xs text-gray-400">${esc(srch.cats[c][lang])}</div><div class="flex flex-wrap gap-1.5">${byCat[c].map(tagChip).join('')}</div></div>`).join('')}
-    </div>`;
+    <div id="searchTags" class="mt-4"></div>`;
+  renderSearchPeople();
+  renderSearchTags();
 }
 function searchParams() {
   return { q: srch.q, tags: [...srch.inc], not_tags: [...srch.exc], kinds: [...srch.kinds], date_from: srch.from || null,
@@ -2437,7 +2475,10 @@ async function playResult(r, at) {
   openSceneModal([item], 0, true, at);
 }
 async function loadBasket() {
-  try { srch.basket = await api('/api/basket' + wsQS()); } catch (_) { srch.basket = []; }
+  const ws = currentWorkspace;
+  const items = await api('/api/basket' + wsQS()).catch(() => []);
+  if (ws !== currentWorkspace) return;
+  srch.basket = items;
   renderBasket();
 }
 function renderBasket() {

@@ -35,6 +35,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+import weakref
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -205,6 +206,11 @@ class VisionDB:
             self._conn.executemany("INSERT INTO tags (tape_id, scene_id, tag, t0, t1, score) VALUES (?,?,?,?,?,?)",
                                    [(*k, *x) for k, rows in tags.items() for x in rows])
 
+    def scene_tags(self) -> list[tuple[str, str, str]]:
+        """Count a tag only once even if it appears in several spans of a video."""
+        with self._lock:
+            return self._conn.execute("SELECT DISTINCT tape_id, scene_id, tag FROM tags").fetchall()
+
     def tags_by_scene(self) -> dict[tuple[str, str], list[tuple[str, float, float, float]]]:
         out: dict = {}
         with self._lock:
@@ -231,25 +237,41 @@ class VisionDB:
 
 
 # ---- what there is to look at ------------------------------------------------------
-_CATALOG: dict[int, tuple[float, dict]] = {}
+_CATALOG = weakref.WeakKeyDictionary()
+_CATALOG_LOCK = threading.Lock()
 CATALOG_TTL = 60.0
 
 
 def catalog(config, store, max_age: float = CATALOG_TTL) -> dict[tuple[str, str], dict]:
-    """Every scene / photo / video the archive shows, with what search filters on —
-    rebuilt at most once a minute (it walks ~50k rows and checks files on the NAS)."""
-    hit = _CATALOG.get(id(store))
-    if hit and time.monotonic() - hit[0] < max_age:
-        return hit[1]
-    out = _build_catalog(config, store)
-    _CATALOG[id(store)] = (time.monotonic(), out)
-    return out
+    """Share one catalog build across overlapping requests in this process."""
+    requested = time.monotonic()
+    with _CATALOG_LOCK:
+        hit = _CATALOG.get(store)
+        # Even forced refreshes can reuse a build completed while waiting.
+        if hit and requested - hit[0] < max_age:
+            return hit[1]
+        out = _build_catalog(config, store)
+        _CATALOG[store] = (time.monotonic(), out)
+        return out
 
 
 def _build_catalog(config, store) -> dict[tuple[str, str], dict]:
+    return _catalog_entries(config, store, store.list_index(), store.media_ready())
+
+
+def basket_catalog(config, store, workspace, items):
+    """Opening Search only needs metadata for items already in the basket."""
+    tapes = {item["tape_id"] for item in items} - {MEDIA_TAPE}
+    docs = [store.get_index(tape) for tape in tapes]
+    return _catalog_entries(config, store,
+                            (doc for doc in docs if doc and (doc.get("workspace") or "default") == workspace),
+                            store.basket_media(workspace, MEDIA_TAPE))
+
+
+def _catalog_entries(config, store, docs, media):
     from . import media_library as ml
     out: dict[tuple[str, str], dict] = {}
-    for doc in store.list_index():
+    for doc in docs:
         tape = doc.get("tape_id")
         if not tape:
             continue
@@ -262,7 +284,7 @@ def _build_catalog(config, store) -> dict[tuple[str, str], dict]:
                 "path": str(config.tapes / tape / f"{s['scene_id']}.mp4"),
                 "duration": (s.get("frame_count") or 0) / rate}
     parents: dict[int, dict | None] = {}
-    for row in store.media_ready():
+    for row in media:
         if row["kind"] == "photo":
             thumb = ml.derived(config, "thumbs", row["id"], ".jpg")
             path, kind = (str(thumb) if thumb.exists() else row["path"]), "photo"
@@ -550,12 +572,17 @@ class VisionService:
 
     # searching
     def tags(self, workspace: str = "default") -> list[dict]:
-        cat = catalog(self.config, self.store)
+        rows = self.db.scene_tags()
         counts: dict[str, int] = {}
-        for key, rows in self.db.tags_by_scene().items():
-            it = cat.get(key)
-            if it and it["workspace"] == workspace:
-                for tag in {r[0] for r in rows}:
+        if rows:
+            media = self.store.searchable_media_ids(workspace)
+            scenes = {(doc["tape_id"], scene["scene_id"])
+                      for doc in self.store.list_index()
+                      if doc.get("tape_id") and (doc.get("workspace") or "default") == workspace
+                      for scene in doc.get("_index", {}).get("scenes", [])}
+            for tape, scene, tag in rows:
+                visible = scene in media if tape == MEDIA_TAPE else (tape, scene) in scenes
+                if visible:
                     counts[tag] = counts.get(tag, 0) + 1
         return [{"id": t["id"], "pl": t["pl"], "en": t["en"], "cat": t["cat"], "count": counts.get(t["id"], 0)}
                 for t in TAGS]

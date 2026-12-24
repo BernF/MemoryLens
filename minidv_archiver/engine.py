@@ -512,11 +512,14 @@ class Engine:
     BASKET_BUCKET = "_basket"
 
     def basket(self, workspace: str | None) -> list[dict]:
-        from .vision import catalog
+        from .vision import basket_catalog
         ws = workspace or "default"
-        cat = catalog(self.config, self.store)
+        items = self.store.basket(ws)
+        if not items:
+            return []
+        cat = basket_catalog(self.config, self.store, ws, items)
         out = []
-        for it in self.store.basket(ws):
+        for it in items:
             c = cat.get((it["tape_id"], it["scene_id"])) or {}
             out.append({**it, "kind": c.get("kind"), "date": c.get("date"), "time": c.get("time"),
                         "label": c.get("label"), "name": c.get("name"), "media_id": c.get("media_id"),
