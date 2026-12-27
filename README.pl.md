@@ -177,6 +177,7 @@ Wszystko działa na Twoim własnym Linuksie, bez chmury.
 - **Własna oś czasu osoby**: jej twarze na osi dat, od pierwszego do ostatniego nagrania.
   - Kliknięcie grupy pozwala przejrzeć, odtworzyć albo usunąć każdą twarz.
 - **🎬 Zmontuj film** o osobie, w duchu „Wspomnień” z iPhone'a:
+  - wybierz około 1, 2, 3, 5, 10 lub 15 minut. Dłuższe filmy mogą zawierać więcej zdjęć. Po zakończeniu muzyki pozostaje oryginalny dźwięk. Przy małej liczbie dopasowań film może być krótszy.
   - wybiera chwile, w których jej twarz widać najlepiej, z całego okresu (albo z wybranych lat), z MiniDV, filmów i zdjęć;
   - cięcia i przenikania idą do rytmu muzyki, na dole pojawiają się daty, na początku tytuł, a na końcu podpis autora muzyki;
   - kasety 4:3 i pionowe filmy z telefonu leżą na rozmytej kopii samych siebie zamiast czarnych pasów, zdjęcia powoli się przybliżają;
