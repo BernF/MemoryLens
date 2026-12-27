@@ -294,9 +294,28 @@ def shared_appearances(store, groups, mode):
     return data
 
 
-def candidates(config, store, person: dict, *, mode=None, preview=False) -> list[dict]:
+def film_timing(values, mode=None):
+    """Validate seconds in tenths, including requests made outside the editor."""
+    limits = {"photo": (PHOTO_S, 1, 15), "before": (1, 0, 15), "after": (1, 0, 15),
+              "maximum": (MAX_PIECE, 3, 60), "fade": (XFADE, 0, 2)}
+    if not isinstance(values, dict) or not isinstance(values.get("sync", True), bool):
+        raise ValueError("Invalid film timing")
+    timing = {"sync": values.get("sync", True)}
+    for key, (default, lo, hi) in limits.items():
+        v = values.get(key, default)
+        if type(v) not in (float, int) or not lo <= v <= hi or round(v, 1) != v:
+            raise ValueError(f"Invalid {key} timing")
+        timing[key] = v
+    if mode == "strict":
+        timing.update(before=0, after=0)
+    return timing
+
+
+def candidates(config, store, person: dict, *, mode=None, preview=False, timing=None) -> list[dict]:
     """Preview uses catalog metadata without opening each original on network storage."""
     from . import media_library as ml
+    maximum = timing["maximum"] if timing else MAX_PIECE
+    photo = timing["photo"] if timing else PHOTO_S
     quality: dict[tuple, float] = {}
     for t in person.get("tracks", []):
         k = (t["tape_id"], t["scene_id"])
@@ -312,7 +331,7 @@ def candidates(config, store, person: dict, *, mode=None, preview=False) -> list
             if not row or row["status"] != "ready":
                 continue
             if row["kind"] == "photo":
-                out.append({**base, "kind": "photo", "path": row["path"], "start": 0.0, "length": PHOTO_S,
+                out.append({**base, "kind": "photo", "path": row["path"], "start": 0.0, "length": photo,
                             "score": q * 0.85})
                 continue
             path, dur = ml.video_path(config, row), float(row.get("duration") or 0)
@@ -331,14 +350,22 @@ def candidates(config, store, person: dict, *, mode=None, preview=False) -> list
         for a, b in sc.get("segments") or []:
             seen = b - a + 1
             if mode == "strict":
-                length = min(MAX_PIECE, seen, dur - a)
+                length = min(maximum, seen, dur - a)
                 if length >= MIN_PIECE:
                     out.append({**base, "kind": kind, "path": str(path), "start": a, "length": length,
                                 "duration": dur, "strict_end": a + length, "score": q})
                 continue
-            length = min(MAX_PIECE, max(3.5, seen + 2.0), dur)
             centre = (a + b + 1) / 2
-            start = min(max(0.0, centre - length / 2), max(0.0, dur - length))
+            if timing:
+                left, right = max(0, a - timing["before"]), min(dur, b + 1 + timing["after"])
+                length = min(maximum, right - left)
+                if length < MIN_PIECE - 1e-8:
+                    continue
+                # Keep the appearance inside the shot even with asymmetric handles.
+                start = min(max(left, centre - length / 2), right - length)
+            else:
+                length = min(MAX_PIECE, max(3.5, seen + 2.0), dur)
+                start = min(max(0.0, centre - length / 2), max(0.0, dur - length))
             out.append({**base, "kind": kind, "path": str(path), "start": round(start, 2), "length": round(length, 2),
                         "duration": dur, "score": q * math.sqrt(min(1.0, seen / 4))})
     return out
@@ -350,7 +377,16 @@ def filtered(cands, sources, date_from, date_to):
             and (not date_to or (c["date"] or "9999")[: len(date_to)] <= date_to)]
 
 
-def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozenset(),
+def _fade(seconds, requested):
+    # Leave room for both transitions, on whole frame boundaries.
+    return min(requested, math.floor(seconds * FPS / 2) / FPS)
+
+
+def _overlaps(durations, fade):
+    return [_fade(min(a, b), fade) for a, b in zip(durations, durations[1:])]
+
+
+def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozenset(), fade=XFADE,
          date_from: str | None = None, date_to: str | None = None, sources=("dv", "video", "photo")) -> list[dict]:
     """The moments for one film, in recording order (see the module docstring)."""
     rnd = random.Random(seed)
@@ -369,7 +405,7 @@ def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozense
     picked, per_scene, total, photos = [], {}, 0.0, 0
     taken_in: dict[str, int] = {b: 0 for b in buckets}
     reserve = []
-    while total < target_s:
+    while total < target_s or len(picked) < 2:
         live = [b for b, cs in buckets.items() if cs]
         if not live:
             break
@@ -387,22 +423,24 @@ def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozense
         per_scene[sk] = per_scene.get(sk, 0) + 1
         photos += c["kind"] == "photo"
         taken_in[b] += 1
-        total += c.get("d", c["length"]) - XFADE
+        duration = c.get("d", c["length"])
+        total += duration - _fade(duration, fade)
     # A mixed library may have very few videos. Fill longer films with additional
     # distinct photos in the same date-balanced order, never by looping clips.
     for c in reserve:
         if total >= target_s:
             break
         picked.append(c)
-        total += c.get("d", c["length"]) - XFADE
+        duration = c.get("d", c["length"])
+        total += duration - _fade(duration, fade)
     picked.sort(key=lambda c: (c["date"] or "9999", c.get("time") or "", c["tape_id"], c["scene_id"], c["start"]))
     return [{k: v for k, v in c.items() if k != "_s"} for c in picked]
 
 
-def long_plan(pool, seconds, *, seed, period=1.0, avoid=frozenset()):
+def long_plan(pool, seconds, *, seed, period=1.0, avoid=frozenset(), timing=None):
     """Count actual beat-fitted durations, including the end card, toward the target."""
-    fitted = fit_to_beats(pool, period, 0, None)
-    return pick(fitted, seconds - END_S, seed=seed, avoid=avoid)
+    fitted = fit_to_beats(pool, period, 0, None, timing=timing)
+    return pick(fitted, seconds - END_S, seed=seed, avoid=avoid, fade=timing["fade"] if timing else XFADE)
 
 
 def _key(c: dict) -> tuple:
@@ -413,13 +451,28 @@ def used_keys(plans: list[list[dict]]) -> set:
     return {_key(c) for plan in plans for c in plan}
 
 
-def fit_to_beats(items: list[dict], period: float, offset: float, music_s: float | None) -> list[dict]:
-    """Piece lengths in whole beats (each cross-fade then starts on a beat), the
-    first cut after the title. Lowest-scoring pieces drop out until the film
-    (title .. end card) fits in the music."""
-    beat = max(0.3, period)
+def fit_to_beats(items: list[dict], period: float | None, offset: float, music_s: float | None, *, timing=None) -> list[dict]:
+    """Fit within the chosen windows. Without a music grid use exact durations.
+    Older plans retain their original beat rounding and music budget.
+    """
+    beat = max(0.3, period or 0)
     out = []
     for c in items:
+        if timing:
+            d = c["length"]
+            if period and timing["sync"]:
+                fade = _fade(d, timing["fade"])
+                if c["kind"] == "photo":
+                    beats = max(1, round((d - fade) / beat))
+                    d = max(1, min(15, beats * beat + fade))
+                else:
+                    # Snap down only when a full beat fits inside the selected window.
+                    beats = math.floor((d - fade + 1e-8) / beat)
+                    if beats * beat + fade >= MIN_PIECE:
+                        d = beats * beat + fade
+            frames = math.floor(d * FPS + 1e-8) if c["kind"] != "photo" else round(d * FPS)
+            out.append({**c, "d": frames / FPS})
+            continue
         k = max(2, round((c["length"] - XFADE) / beat))
         while k * beat + XFADE < MIN_PIECE:
             k += 1
@@ -431,16 +484,17 @@ def fit_to_beats(items: list[dict], period: float, offset: float, music_s: float
             if d < MIN_PIECE:
                 continue
         out.append({**c, "d": round(d, 3)})
-    if music_s:
+    if music_s and not timing:
         budget = music_s - END_S + XFADE - offset
         while out and total_length(out) > budget:
             out.remove(min(out, key=lambda c: c["score"]))
     return out
 
 
-def total_length(items: list[dict]) -> float:
+def total_length(items: list[dict], fade=XFADE) -> float:
     """Length of the film: pieces + end card, minus the overlaps."""
-    return sum(c["d"] for c in items) + END_S - XFADE * len(items)
+    durations = [c["d"] for c in items] + [END_S]
+    return sum(durations) - sum(_overlaps(durations, fade))
 
 
 # ---- captions / title / credits -------------------------------------------
@@ -622,7 +676,7 @@ def _piece_cmd(c: dict, part: Path, cap: Path | None, *, w: int, h: int, still: 
         vout = "[v1]"
     else:
         vout = "[v0]"
-    vf += f";{vout}format=yuv420p[vo]"
+    vf += f";{vout}scale=out_range=tv:out_color_matrix=bt709,setsar=1,format=yuv420p,setparams=range=tv:colorspace=bt709[vo]"
     if amap is None:
         af = ["-af", "aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-20:TP=-2:LRA=11,"
                      "aresample=48000,apad"]
@@ -633,13 +687,19 @@ def _piece_cmd(c: dict, part: Path, cap: Path | None, *, w: int, h: int, still: 
             *af, *enc]
 
 
-def _crossfades(parts, durations):
+def _crossfades(parts, durations, overlaps):
     inputs = [x for p in parts for x in ("-threads", "1", "-i", str(p))]
+    if not any(overlaps):
+        # Decode each source independently. Switching stream metadata mid-input
+        # can reinitialize the final overlay and audio filters during a cut.
+        streams = "".join(f"[{i}:v][{i}:a]" for i in range(len(parts)))
+        return inputs, [f"{streams}concat=n={len(parts)}:v=1:a=1[cutv][cuta]"], "[cutv]", "[cuta]"
     graph, video, audio, offset = [], "[0:v]", "[0:a]", 0.0
     for k in range(1, len(parts)):
-        offset += durations[k - 1] - XFADE
-        graph.append(f"{video}[{k}:v]xfade=transition=fade:duration={XFADE}:offset={offset:.3f}[x{k}]")
-        graph.append(f"{audio}[{k}:a]acrossfade=d={XFADE}:c1=tri:c2=tri[y{k}]")
+        fade = overlaps[k - 1]
+        offset += durations[k - 1] - fade
+        graph.append(f"{video}[{k}:v]xfade=transition=fade:duration={fade}:offset={offset:.3f}[x{k}]")
+        graph.append(f"{audio}[{k}:a]acrossfade=d={fade}:c1=tri:c2=tri[y{k}]")
         video, audio = f"[x{k}]", f"[y{k}]"
     return inputs, graph, video, audio
 
@@ -656,26 +716,27 @@ def _check_space(work):
         raise RuntimeError("Less than 2 GiB free in film storage. Free space and retry.")
 
 
-def _join_batches(parts, durations, work, pre, report, check):
+def _join_batches(parts, durations, work, pre, report, check, overlaps, batch_size):
     """Render each transition once. The last clip of a batch also starts the
     next batch, which skips the already rendered overlap. The final encoder
     streams one batch at a time, without a growing tree of buffered inputs.
     """
     manifest = work / "join.ffconcat"
     entries = ["ffconcat version 1.0"]
-    for start in range(0, len(parts) - 1, MAX_INPUTS - 1):
+    for start in range(0, len(parts) - 1, batch_size - 1):
         check()
         _check_space(work)
-        group = parts[start:start + MAX_INPUTS]
-        times = durations[start:start + MAX_INPUTS]
+        group = parts[start:start + batch_size]
+        times = durations[start:start + batch_size]
         last = start + len(group) == len(parts)
-        skip = XFADE if start else 0.0
+        fades = overlaps[start:start + len(group) - 1]
+        skip = overlaps[start - 1] if start else 0.0
         # Stop after the transition into the shared clip, except on the last pass.
-        length = sum(times) - XFADE * (len(group) - 1) - skip
+        length = sum(times) - sum(fades) - skip
         if not last:
-            length -= times[-1] - XFADE
+            length -= times[-1] - fades[-1]
         batch = work / f"batch-{start}.mkv"
-        inputs, graph, v, a = _crossfades(group, times)
+        inputs, graph, v, a = _crossfades(group, times, fades)
         cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", *inputs,
                "-filter_complex_threads", "2", "-filter_complex", ";".join(graph),
                "-map", v, "-map", a, "-ss", f"{skip:.3f}", "-t", f"{length:.3f}",
@@ -693,7 +754,7 @@ def _join_batches(parts, durations, work, pre, report, check):
 
 def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, music: tuple[dict, Path] | None,
            offset: float = 0.0, lang: str = "pl", w: int | None = None, h: int | None = None, progress=None,
-           check=lambda: None, nice: bool = True) -> float:
+           check=lambda: None, nice: bool = True, timing=None) -> float:
     """Render a planned film (items with ``d`` from fit_to_beats). Returns its length."""
     w, h = w or W, h or H
     work = out.with_suffix(".work")
@@ -704,7 +765,8 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
     try:
         # Align the boundaries of joined batches to output frames. Round strict
         # clips down so their final frame never extends beyond detected overlap.
-        if len(plan) + 1 > MAX_INPUTS:
+        fade = timing["fade"] if timing else XFADE
+        if not timing and len(plan) + 1 > MAX_INPUTS:
             plan = [dict(c, d=(math.floor if "strict_end" in c else round)(c["d"] * FPS) / FPS)
                     for c in plan]
         parts, last_cap = [], None
@@ -721,7 +783,7 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
             if c["kind"] == "photo":
                 still = work / f"still{i:03d}.jpg"
                 photo_still(Path(c["path"]), still, w, h)
-            elif i and "strict_end" not in c:
+            elif i and not timing and "strict_end" not in c:
                 c = {**c, "start": _quiet_start(c["path"], c["start"])}
             part = work / f"p{i:03d}.mkv"
             subprocess.run(pre + _piece_cmd(c, part, cap, w=w, h=h, still=still), check=True, capture_output=True)
@@ -736,22 +798,25 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
         subprocess.run(pre + ["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i",
                               f"color=c=black:s={w}x{h}:r={FPS}:d={END_S}", "-loop", "1", "-t", f"{END_S}", "-i",
                               str(credits), "-f", "lavfi", "-t", f"{END_S}", "-i", "anullsrc=r=48000:cl=stereo",
-                              "-filter_complex", f"[1:v]format=rgba,fade=in:st={XFADE}:d=0.8:alpha=1[t];"
+                              "-filter_complex", f"[1:v]format=rgba,fade=in:st={fade}:d=0.8:alpha=1[t];"
                               "[0:v][t]overlay=0:0,format=yuv420p[v]", "-map", "[v]", "-map", "2:a",
                               "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-c:a", "pcm_s16le",
                               "-t", f"{END_S}", str(end)], check=True, capture_output=True)
         parts.append(end)
         durations = [c["d"] for c in plan] + [END_S]
-        total = sum(durations) - XFADE * (len(durations) - 1)
+        overlaps = _overlaps(durations, fade)
+        total = sum(durations) - sum(overlaps)
         title_png = work / "title.png"
         text_layer(title_png, [(title, 96, True), (subtitle, 38, False)], w=w, h=h, where="centre")
 
-        if len(parts) > MAX_INPUTS:
-            manifest = _join_batches(parts, durations, work, pre, report, check)
+        # Keep fewer decoders in the filter graph for long buffered clips.
+        batch_size = 2 if max(durations) > 15 else MAX_INPUTS
+        if len(parts) > batch_size:
+            manifest = _join_batches(parts, durations, work, pre, report, check, overlaps, batch_size)
             inputs = ["-f", "concat", "-safe", "1", "-i", str(manifest)]
             g, v, a, n = [], "[0:v]", "[0:a]", 1
         else:
-            inputs, g, v, a = _crossfades(parts, durations)
+            inputs, g, v, a = _crossfades(parts, durations, overlaps)
             n = len(parts)
         _check_space(work)
         final_start = 0.85
