@@ -1392,7 +1392,38 @@ function musicPicker() {
 function filmYears() {
   return [...new Set((people.person.scenes || []).map(s => (s.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort();
 }
+const timingDefaults = { photo: 3.2, before: 1, after: 1, maximum: 7.5, fade: 0.6, sync: true };
+function filmTiming() {
+  const strict = films.mode === 'strict';
+  return { ...films.timing, ...(strict ? { before: 0, after: 0 } : {}) };
+}
+function timingEditor() {
+  const t = filmTiming(), strict = films.mode === 'strict';
+  const field = (key, min, max) => {
+    const locked = strict && ['before', 'after'].includes(key);
+    return `<label class="flex items-center justify-between gap-2">
+      ${L('timing.' + key)}
+      <input type="number" required data-timing="${key}" min="${min}" max="${max}" step="0.1"
+        class="${searchSelect('w-20')} disabled:opacity-50" value="${t[key] ?? ''}" ${locked ? 'disabled' : ''}>
+    </label>`;
+  };
+  return `<details id="filmTiming" class="rounded-lg border border-gray-300 p-3 dark:border-gray-600" ${films.timingOpen ? 'open' : ''}>
+    <summary class="cursor-pointer font-semibold">${L('timing.title')}</summary>
+    <div class="mt-2 space-y-2">
+      ${field('photo', 1, 15)}${field('before', 0, 15)}${field('after', 0, 15)}
+      ${field('maximum', 3, 60)}${field('fade', 0, 2)}
+      ${strict ? `<p>${L('timing.strict')}</p>` : ''}
+      <label class="flex items-center gap-2"><input type="checkbox" data-timing="sync" ${t.sync ? 'checked' : ''}>${L('timing.sync')}</label>
+      <p class="text-gray-500 dark:text-gray-400">${L('timing.help')}</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="${BTN}" id="filmFamily">${L('timing.family')}</button>
+        <button type="button" class="${BTN}" id="filmReset">${L('timing.reset')}</button>
+      </div>
+    </div>
+  </details>`;
+}
 function renderFilms() {
+  if (document.getElementById('filmTiming')) films.timingOpen = $('#filmTiming').open;
   const box = $('#personFilms');
   if (!box || !people.person) return;
   const o = films.opts, years = films.years || filmYears();
@@ -1411,6 +1442,7 @@ function renderFilms() {
           <div><div class="mb-1 font-semibold text-gray-700 dark:text-gray-200">${L('film.sources')}</div>
             ${['dv', 'video', 'photo'].map(sx => `<label class="mr-3 inline-flex items-center gap-1.5"><input type="checkbox" data-film-src="${sx}" ${o.sources.includes(sx) ? 'checked' : ''}> ${L('film.src.' + sx)}</label>`).join('')}</div>
           ${groupEditor(films)}
+          ${timingEditor()}
           <p id="filmCount" role="status" class="font-semibold text-brand-500"></p>
           <p class="text-gray-400">${L('film.hint')}</p>
         </div>
@@ -1461,6 +1493,12 @@ function filmPreview(id) {
   ['play', 'pause', 'ended'].forEach(ev => filmAudio.addEventListener(ev, renderFilms));
   filmAudio.play().catch(e => alert(e.message));
 }
+$('#peopleView').addEventListener('input', e => {
+  const input = e.target, key = input.dataset.timing;
+  if (!key) return;
+  films.timing[key] = key === 'sync' ? input.checked : (Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : null);
+  previewFilm();
+});
 $('#peopleView').addEventListener('change', e => {
   if (editGroup(e, films)) { renderFilms(); return; }
   if (e.target.name === 'filmMusic') films.pick = e.target.value;
@@ -1477,6 +1515,12 @@ $('#peopleView').addEventListener('click', e => {
   const t = e.target, pid = films.pid;
   if (t.id === 'filmNew' || t.id === 'filmNew2') { openFilmEditor(); return; }
   if (editGroup(e, films)) { renderFilms(); return; }
+  if (t.id === 'filmFamily' || t.id === 'filmReset') {
+    films.timing = { ...timingDefaults };
+    if (t.id === 'filmFamily') Object.assign(films.timing, { photo: 4, before: 3, after: 3, maximum: 20 });
+    renderFilms();
+    return;
+  }
   if (t.id === 'filmCancel') { films.open = false; renderFilms(); return; }
   const len = t.closest('[data-film-len]'); if (len) { films.opts.length = len.dataset.filmLen; renderFilms(); return; }
   const md = t.closest('[data-film-mood]'); if (md) { films.mood = md.dataset.filmMood; renderFilms(); return; }
@@ -2435,7 +2479,7 @@ function editGroup(event, state) {
 
 function filmFilters() {
   const o = films.opts;
-  return { ...groupOptions(films), length: o.length, sources: o.sources, date_from: o.from || null, date_to: o.to || null };
+  return { ...groupOptions(films), timing: filmTiming(), length: o.length, sources: o.sources, date_from: o.from || null, date_to: o.to || null };
 }
 let filmCountTimer;
 function previewFilm() {
@@ -2445,6 +2489,10 @@ function previewFilm() {
   const pid = films.pid, params = filmFilters();
   box.textContent = params.sources.length ? L('loading') : L('film.needSource');
   go.disabled = true;
+  if ($('#filmTiming input:invalid')) {
+    box.textContent = L('timing.invalid');
+    return;
+  }
   if (!params.sources.length) return;
   filmCountTimer = setTimeout(async () => {
     try {
@@ -2459,7 +2507,7 @@ function previewFilm() {
         select.value = selected;
       }
       box.textContent = L('match.count', result) + (result.pieces < 2 ? ' · ' + L('match.few') : '');
-      if (result.pieces >= 2 && result.estimated_seconds + 5 < parseInt(params.length, 10) * 60) {
+      if (result.pieces >= 2 && result.estimated_seconds + 5 < ({ short: 50, medium: 110, long: 180 }[params.length] || parseInt(params.length, 10) * 60)) {
         box.textContent += ' · ' + L('film.shortfall', { duration: mmss(result.estimated_seconds) });
       }
       go.disabled = result.pieces < 2;
@@ -2473,6 +2521,8 @@ async function openFilmEditor() {
   films.years = null;
   films.opts.from = films.opts.to = '';
   films.mode = 'moment';
+  films.timing = { ...timingDefaults };
+  films.timingOpen = false;
   films.people = null;
   films.open = true;
   films.changing = null;

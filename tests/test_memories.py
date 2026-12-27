@@ -257,7 +257,8 @@ def test_engine_films_a_person_and_swaps_the_music(tmp_path, monkeypatch):
 
 
 @needs_ffmpeg
-def test_batched_join_preserves_duration_and_handles_short_soundtrack(tmp_path, monkeypatch):
+@pytest.mark.parametrize("fade", [None, 0, 2])
+def test_batched_join_preserves_duration_and_handles_short_soundtrack(tmp_path, monkeypatch, fade):
     from minidv_archiver.media import ffprobe
     monkeypatch.setattr(mem, "MAX_INPUTS", 3)
     source = tmp_path / "clip.mp4"
@@ -267,12 +268,18 @@ def test_batched_join_preserves_duration_and_handles_short_soundtrack(tmp_path, 
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
                     "-t", "5", str(sound)], check=True)
     items = [dict(_cand(i, "2018-01-01"), path=str(source), d=3.6) for i in range(10)]
+    timing = mem.film_timing({"fade": fade}) if fade is not None else None
+    if timing:
+        from PIL import Image
+        photo = tmp_path / "still.jpg"
+        Image.new("RGB", (400, 300), "orange").save(photo)
+        items[2].update(kind="photo", path=str(photo), d=1.0)
     out = tmp_path / "joined.mp4"
     seen = []
     mem.render(Config(storage=tmp_path), items, out, title="Group", subtitle="", music=({}, sound),
-               w=320, h=180, progress=seen.append, nice=False)
+               w=320, h=180, progress=seen.append, nice=False, timing=timing)
     info = ffprobe(out)
-    assert all(abs(float(stream["duration"]) - mem.total_length(items)) < 0.15 for stream in info["streams"])
+    assert all(abs(float(stream["duration"]) - mem.total_length(items, mem.XFADE if fade is None else fade)) < 0.15 for stream in info["streams"])
     assert seen == sorted(seen) and seen[-1] > 0.95
     assert not out.with_suffix(".work").exists()
 
@@ -303,3 +310,33 @@ def test_low_space_leaves_existing_film_intact(tmp_path, monkeypatch):
                    title="", subtitle="", music=None)
     assert dest.read_bytes() == b"original"
     assert not dest.with_suffix(".work").exists()
+
+
+@pytest.mark.parametrize("bad", [None, {"sync": 1}, {"photo": True}, {"maximum": 61}, {"before": -1},
+                                 {"after": 16}, {"fade": float("nan")}, {"fade": 0.01}])
+def test_invalid_timing(bad):
+    with pytest.raises(ValueError):
+        mem.film_timing(bad)
+
+
+def test_timing_windows(tmp_path):
+    from types import SimpleNamespace
+    store = SimpleNamespace(get_index=lambda _: {"_index": {"scenes": [{"scene_id": "a", "frame_count": 750}]}})
+    person = {"scenes": [{"tape_id": "T", "scene_id": "a", "segments": [(5, 8), (20, 29)]}]}
+    opts = {"before": 3, "after": 1, "maximum": 9}
+    for mode, expected in [("moment", [(2, 8), (20.5, 9)]), ("strict", [(5, 4), (20, 9)])]:
+        timing = mem.film_timing(opts, mode)
+        clips = mem.candidates(Config(storage=tmp_path), store, person, preview=True, timing=timing, mode=mode)
+        assert [(c["start"], c["length"]) for c in clips] == expected
+        if mode == "strict":
+            assert timing["before"] == timing["after"] == 0
+        fitted = mem.fit_to_beats(clips, 0.7, 0, None, timing=timing)
+        assert all(c["d"] <= c["length"] for c in fitted)
+
+
+def test_timing_photos():
+    photo = _cand(1, "2018", kind="photo", length=3.2)
+    for sync, period, expected in [(False, 1, 3.2), (True, None, 3.2), (True, 1, 3.6)]:
+        items = mem.fit_to_beats([photo], period, 0, None, timing=mem.film_timing({"sync": sync}))
+        assert items[0]["d"] == expected
+    assert mem.total_length([{"d": 1}, {"d": 8}], 2) == 10.5
