@@ -1402,7 +1402,8 @@ function renderFilms() {
       <div class="grid gap-4 md:grid-cols-2">
         <div class="space-y-3 text-theme-xs">
           <div><div class="mb-1 font-semibold text-gray-700 dark:text-gray-200">${L('film.length')}</div>
-            ${['short', 'medium', 'long'].map(l => `<button type="button" data-film-len="${l}" class="${o.length === l ? BTN_PRIMARY : BTN} mr-1">${L('film.len.' + l)}</button>`).join('')}</div>
+            <div class="flex flex-wrap gap-1.5">${['short', 'medium', 'long', '5min', '10min', '15min'].map(l => `<button type="button" data-film-len="${l}" class="${o.length === l ? BTN_PRIMARY : BTN}" aria-pressed="${o.length === l}">${L('film.len.' + l)}</button>`).join('')}</div>
+            ${o.length.endsWith('min') ? `<p class="mt-1 text-gray-500 dark:text-gray-400">${L('film.extended')}</p>` : ''}</div>
           <div><div class="mb-1 font-semibold text-gray-700 dark:text-gray-200">${L('film.period')}</div>
             <select id="filmFrom" class="h-8 rounded-lg border border-gray-300 bg-white px-2 text-gray-700 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"><option value="">${L('film.fromStart')}</option>${years.map(y => `<option ${o.from === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
             –
@@ -1495,7 +1496,7 @@ $('#peopleView').addEventListener('click', e => {
     if (o.from && o.to && o.from > o.to) { alert(L('film.badPeriod')); return; }
     t.disabled = true;
     personAction(async () => {
-      await postJSON(`/api/persons/${pid}/memories`, { ...filmFilters(), length: o.length,
+      await postJSON(`/api/persons/${pid}/memories`, { ...filmFilters(),
         music: films.pick || null, lang: window.i18n.lang });
       films.open = false; if (filmAudio) filmAudio.pause(); await loadFilms(); refresh();
     });
@@ -2434,7 +2435,7 @@ function editGroup(event, state) {
 
 function filmFilters() {
   const o = films.opts;
-  return { ...groupOptions(films), sources: o.sources, date_from: o.from || null, date_to: o.to || null };
+  return { ...groupOptions(films), length: o.length, sources: o.sources, date_from: o.from || null, date_to: o.to || null };
 }
 let filmCountTimer;
 function previewFilm() {
@@ -2458,6 +2459,9 @@ function previewFilm() {
         select.value = selected;
       }
       box.textContent = L('match.count', result) + (result.pieces < 2 ? ' · ' + L('match.few') : '');
+      if (result.pieces >= 2 && result.estimated_seconds + 5 < parseInt(params.length, 10) * 60) {
+        box.textContent += ' · ' + L('film.shortfall', { duration: mmss(result.estimated_seconds) });
+      }
       go.disabled = result.pieces < 2;
     } catch (e) { if (JSON.stringify(params) === JSON.stringify(filmFilters())) box.textContent = e.message; }
   }, 250);

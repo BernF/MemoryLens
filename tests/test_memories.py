@@ -257,19 +257,22 @@ def test_engine_films_a_person_and_swaps_the_music(tmp_path, monkeypatch):
 
 
 @needs_ffmpeg
-def test_batched_join_preserves_duration_and_handles_singleton(tmp_path, monkeypatch):
+def test_batched_join_preserves_duration_and_handles_short_soundtrack(tmp_path, monkeypatch):
     from minidv_archiver.media import ffprobe
     monkeypatch.setattr(mem, "MAX_INPUTS", 3)
     source = tmp_path / "clip.mp4"
     _clip(source, size="320x180", rate=25, seconds=4)
-    # Eleven inputs including the end card exercise two passes and an odd tail.
+    # A short soundtrack must not truncate the original audio or the picture.
+    sound = tmp_path / "short.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+                    "-t", "5", str(sound)], check=True)
     items = [dict(_cand(i, "2018-01-01"), path=str(source), d=3.6) for i in range(10)]
     out = tmp_path / "joined.mp4"
     seen = []
-    mem.render(Config(storage=tmp_path), items, out, title="Group", subtitle="", music=None,
+    mem.render(Config(storage=tmp_path), items, out, title="Group", subtitle="", music=({}, sound),
                w=320, h=180, progress=seen.append, nice=False)
     info = ffprobe(out)
-    assert abs(float(info["format"]["duration"]) - mem.total_length(items)) < 0.15
+    assert all(abs(float(stream["duration"]) - mem.total_length(items)) < 0.15 for stream in info["streams"])
     assert seen == sorted(seen) and seen[-1] > 0.95
     assert not out.with_suffix(".work").exists()
 
@@ -277,3 +280,26 @@ def test_batched_join_preserves_duration_and_handles_singleton(tmp_path, monkeyp
 def test_join_reports_killed_process():
     with pytest.raises(RuntimeError, match="killed"):
         mem._check_join(-9, "")
+
+
+@pytest.mark.parametrize("key,seconds", [("5min", 300), ("10min", 600), ("15min", 900)])
+def test_long_films_fill_with_distinct_photos(key, seconds):
+    assert mem.LENGTHS[key] == seconds
+    pool = [_cand(i, "2010-01-01", kind="photo", length=3.2) for i in range(450)]
+    pool.append(_cand(450, "2010-02-01", kind="video"))
+    plan = mem.long_plan(pool, seconds, seed=1, period=0.5)
+    assert seconds <= mem.total_length(plan) < seconds + 6
+    assert len({c["scene_id"] for c in plan}) == len(plan)
+    assert len(mem.long_plan(pool[:8], seconds, seed=1)) == 8
+
+
+def test_low_space_leaves_existing_film_intact(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=1024))
+    dest = tmp_path / "previous.mp4"
+    dest.write_bytes(b"original")
+    with pytest.raises(RuntimeError, match="Free space"):
+        mem.render(Config(storage=tmp_path), [dict(_cand(1, "2010"), d=3.6)], dest,
+                   title="", subtitle="", music=None)
+    assert dest.read_bytes() == b"original"
+    assert not dest.with_suffix(".work").exists()
