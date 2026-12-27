@@ -437,7 +437,12 @@ class Engine:
         years = sorted({c["date"][:4] for c in candidates if c["date"]})
         pool = mem.filtered(candidates, params["sources"], params["date_from"], params["date_to"])
         scenes = {(c["tape_id"], c["scene_id"]): c["kind"] for c in pool}
-        return {**people_filter.counts(scenes.values()), "pieces": len(pool), "years": years}
+        result = {**people_filter.counts(scenes.values()), "pieces": len(pool), "years": years}
+        seconds = mem.LENGTHS[params["length"]]
+        if seconds > mem.LENGTHS["long"]:
+            plan = mem.long_plan(pool, seconds, seed=0)
+            result.update(estimated_seconds=round(mem.total_length(plan)) if plan else 0, pieces=len(plan))
+        return result
 
     def create_memory(self, person_id: int, opts: dict) -> dict:
         p, params, title = self._film_options(person_id, opts)
@@ -510,15 +515,23 @@ class Engine:
                 music_s = (mem._duration(path) or 0) - offset
                 music = (track, path)
             plan = m.get("plan")
+            target = mem.LENGTHS[params.get("length", "medium")]
+            extended = target > mem.LENGTHS["long"]
             if not plan:
-                target = mem.LENGTHS[params.get("length", "medium")]
-                if music_s:
-                    target = min(target, music_s - mem.END_S - 1)
                 others = [x["plan"] for x in self.store.memories_of(m["person_id"]) if x["id"] != mid and x["plan"]]
-                plan = mem.pick(self._film_candidates(m["person_id"], params), target, seed=params.get("seed", 0),
-                                avoid=mem.used_keys(others), date_from=params.get("date_from"),
-                                date_to=params.get("date_to"), sources=tuple(params.get("sources") or ()))
-            items = mem.fit_to_beats(plan, period, offset, music_s)
+                seed, avoid = params.get("seed", 0), mem.used_keys(others)
+                candidates = self._film_candidates(m["person_id"], params)
+                sources = tuple(params.get("sources") or ())
+                start, end = params.get("date_from"), params.get("date_to")
+                if extended:
+                    pool = mem.filtered(candidates, sources, start, end)
+                    plan = mem.long_plan(pool, target, seed=seed, period=period, avoid=avoid)
+                else:
+                    if music_s:
+                        target = min(target, music_s - mem.END_S - 1)
+                    plan = mem.pick(candidates, target, seed=seed, avoid=avoid,
+                                    date_from=start, date_to=end, sources=sources)
+            items = mem.fit_to_beats(plan, period, offset, None if extended else music_s)
             if len(items) < 2:
                 raise RuntimeError("za mało nagrań i zdjęć z tą osobą w wybranym okresie")
             years = sorted({c["date"][:4] for c in items if c.get("date")})

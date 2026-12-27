@@ -177,6 +177,7 @@ involved.
   - Tap a cluster to review, play or remove each face.
   - Fix a recording's date, or mark it *unknown* to keep it off every timeline.
 - **🎬 Make a film** about a person, in the spirit of the iPhone's Memories:
+  - choose about 1, 2, 3, 5, 10 or 15 minutes. Longer films can use extra photos and continue with the original sound after the music ends. Limited matches may give a shorter result.
   - it picks the moments where their face is seen best, spread over the whole period (or the years you choose), from MiniDV, videos and photos;
   - the cuts and cross-fades follow the music's beat, dates appear at the bottom, a title opens it and the music is credited at the end;
   - 4:3 tapes and vertical phone clips sit on a blurred copy of themselves instead of black bars; photos get a slow zoom;
@@ -482,7 +483,7 @@ joins scenes from several tapes, in order ·
 `/api/tapes/{id}/scene-dates` `{dates: {scene_id: "YYYY-MM-DD" | "unknown" | ""}}` ·
 `/api/media/rescan` · `/api/media/{id}/date` `{date, whole?}` · `/api/media/album/date` `{album, date}` ·
 `/api/media/{id}/reencode` (a video's MP4 copy again with the current settings; parts and face times are kept) · `/api/media/reencode-all` ·
-`/api/persons/{id}/memories` `{length: short|medium|long, sources?, date_from?, date_to?, music?: <track id> | "auto:<mood>" | null, lang?}` ·
+`/api/persons/{id}/memories` `{length: short|medium|long|5min|10min|15min, sources?, date_from?, date_to?, music?: <track id> | "auto:<mood>" | null, lang?}` ·
 `/api/memories/{id}/music` `{music}` (same moments, other music) ·
 `/api/vision/search` `{q?, tags?, not_tags?, kinds?: [dv|dvd|video|photo], date_from?, date_to?, with?: [person ids], without?, sort?: score|date}` ·
 `/api/vision/pause` `{paused}` · `/api/basket` `{items: [{tape_id, scene_id, start, end}]}` ·

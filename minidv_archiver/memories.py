@@ -35,13 +35,13 @@ import urllib.request
 from pathlib import Path
 
 W, H, FPS = 1280, 720, 50
-MAX_INPUTS = 8             # bound concurrent decoders and cross-fade buffers
+MAX_INPUTS = 5             # bound concurrent decoders and cross-fade buffers
 XFADE = 0.6                 # cross-fade between pieces (s)
 PHOTO_S = 3.2               # nominal photo length before beat fitting
 MIN_PIECE, MAX_PIECE = 2.6, 7.5
 TITLE_S = 4.0
 END_S = 4.0
-LENGTHS = {"short": 50, "medium": 110, "long": 180}
+LENGTHS = {"short": 50, "medium": 110, "long": 180, "5min": 300, "10min": 600, "15min": 900}
 MONTHS_PL = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września",
              "października", "listopada", "grudnia"]
 MONTHS_PL_NOM = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień",
@@ -368,6 +368,7 @@ def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozense
     has_video = any(c["kind"] != "photo" for c in pool)
     picked, per_scene, total, photos = [], {}, 0.0, 0
     taken_in: dict[str, int] = {b: 0 for b in buckets}
+    reserve = []
     while total < target_s:
         live = [b for b, cs in buckets.items() if cs]
         if not live:
@@ -379,14 +380,29 @@ def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozense
                 (p["tape_id"], p["scene_id"]) == sk and abs(p["start"] - c["start"]) < 10 for p in picked):
             continue
         if c["kind"] == "photo" and has_video and photos >= max(2, 0.4 * (len(picked) + 1)):
+            if target_s > LENGTHS["long"]:
+                reserve.append(c)
             continue
         picked.append(c)
         per_scene[sk] = per_scene.get(sk, 0) + 1
         photos += c["kind"] == "photo"
         taken_in[b] += 1
-        total += c["length"] - XFADE
+        total += c.get("d", c["length"]) - XFADE
+    # A mixed library may have very few videos. Fill longer films with additional
+    # distinct photos in the same date-balanced order, never by looping clips.
+    for c in reserve:
+        if total >= target_s:
+            break
+        picked.append(c)
+        total += c.get("d", c["length"]) - XFADE
     picked.sort(key=lambda c: (c["date"] or "9999", c.get("time") or "", c["tape_id"], c["scene_id"], c["start"]))
     return [{k: v for k, v in c.items() if k != "_s"} for c in picked]
+
+
+def long_plan(pool, seconds, *, seed, period=1.0, avoid=frozenset()):
+    """Count actual beat-fitted durations, including the end card, toward the target."""
+    fitted = fit_to_beats(pool, period, 0, None)
+    return pick(fitted, seconds - END_S, seed=seed, avoid=avoid)
 
 
 def _key(c: dict) -> tuple:
@@ -634,6 +650,47 @@ def _check_join(code, stderr):
         raise RuntimeError(f"FFmpeg joining film ({code}): {detail}")
 
 
+def _check_space(work):
+    # Keep a reserve for other jobs and SQLite even if the disk fills mid-render.
+    if shutil.disk_usage(work).free < 2 * 1024**3:
+        raise RuntimeError("Less than 2 GiB free in film storage. Free space and retry.")
+
+
+def _join_batches(parts, durations, work, pre, report, check):
+    """Render each transition once. The last clip of a batch also starts the
+    next batch, which skips the already rendered overlap. The final encoder
+    streams one batch at a time, without a growing tree of buffered inputs.
+    """
+    manifest = work / "join.ffconcat"
+    entries = ["ffconcat version 1.0"]
+    for start in range(0, len(parts) - 1, MAX_INPUTS - 1):
+        check()
+        _check_space(work)
+        group = parts[start:start + MAX_INPUTS]
+        times = durations[start:start + MAX_INPUTS]
+        last = start + len(group) == len(parts)
+        skip = XFADE if start else 0.0
+        # Stop after the transition into the shared clip, except on the last pass.
+        length = sum(times) - XFADE * (len(group) - 1) - skip
+        if not last:
+            length -= times[-1] - XFADE
+        batch = work / f"batch-{start}.mkv"
+        inputs, graph, v, a = _crossfades(group, times)
+        cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", *inputs,
+               "-filter_complex_threads", "2", "-filter_complex", ";".join(graph),
+               "-map", v, "-map", a, "-ss", f"{skip:.3f}", "-t", f"{length:.3f}",
+               "-c:v", "libx264", "-preset", "ultrafast", "-crf", "0", "-pix_fmt", "yuv420p",
+               "-c:a", "pcm_s16le", str(batch)]
+        result = subprocess.run(pre + cmd, capture_output=True, text=True)
+        _check_join(result.returncode, result.stderr)
+        entries.extend([f"file {batch.name}", f"duration {length:.6f}"])
+        for part in (group if last else group[:-1]):
+            part.unlink()
+        report(0.65 + 0.20 * (start + len(group)) / len(parts))
+    manifest.write_text("\n".join(entries) + "\n", encoding="ascii")
+    return manifest
+
+
 def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, music: tuple[dict, Path] | None,
            offset: float = 0.0, lang: str = "pl", w: int | None = None, h: int | None = None, progress=None,
            check=lambda: None, nice: bool = True) -> float:
@@ -645,9 +702,15 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
     pre = (["nice", "-n", "15"] if nice and shutil.which("nice") else [])
     report = progress or (lambda f: None)
     try:
+        # Align the boundaries of joined batches to output frames. Round strict
+        # clips down so their final frame never extends beyond detected overlap.
+        if len(plan) + 1 > MAX_INPUTS:
+            plan = [dict(c, d=(math.floor if "strict_end" in c else round)(c["d"] * FPS) / FPS)
+                    for c in plan]
         parts, last_cap = [], None
         for i, c in enumerate(plan):
             check()
+            _check_space(work)
             cap_text = caption(c.get("date"), lang)
             cap = None
             if cap_text and cap_text != last_cap:
@@ -663,7 +726,7 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
             part = work / f"p{i:03d}.mkv"
             subprocess.run(pre + _piece_cmd(c, part, cap, w=w, h=h, still=still), check=True, capture_output=True)
             parts.append(part)
-            report(0.85 * (i + 1) / (len(plan) + 1))
+            report(0.65 * (i + 1) / (len(plan) + 1))
         # end card: black with the music's credits
         end = work / "end.mkv"
         credit = music[0].get("credit") if music else None
@@ -683,47 +746,26 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
         title_png = work / "title.png"
         text_layer(title_png, [(title, 96, True), (subtitle, 38, False)], w=w, h=h, where="centre")
 
-        # Limit the number of open video decoders, even for a long film.
-        # Only the last pass applies titles, music and the final lossy encode.
+        if len(parts) > MAX_INPUTS:
+            manifest = _join_batches(parts, durations, work, pre, report, check)
+            inputs = ["-f", "concat", "-safe", "1", "-i", str(manifest)]
+            g, v, a, n = [], "[0:v]", "[0:a]", 1
+        else:
+            inputs, g, v, a = _crossfades(parts, durations)
+            n = len(parts)
+        _check_space(work)
         final_start = 0.85
-        level = 0
-        while len(parts) > MAX_INPUTS:
-            batches, lengths = [], []
-            for start in range(0, len(parts), MAX_INPUTS):
-                check()
-                group = parts[start:start + MAX_INPUTS]
-                times = durations[start:start + MAX_INPUTS]
-                batch = work / f"batch-{level}-{start}.mkv"
-                if len(group) == 1:
-                    batch = group[0]
-                else:
-                    inputs, graph, v, a = _crossfades(group, times)
-                    cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", *inputs,
-                           "-filter_complex_threads", "2", "-filter_complex", ";".join(graph),
-                           "-map", v, "-map", a, "-c:v", "libx264", "-preset", "ultrafast",
-                           "-crf", "0", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", str(batch)]
-                    result = subprocess.run(pre + cmd, capture_output=True, text=True)
-                    _check_join(result.returncode, result.stderr)
-                    for part in group:
-                        part.unlink()
-                batches.append(batch)
-                lengths.append(sum(times) - XFADE * (len(times) - 1))
-                report(final_start + (0.93 - final_start) * (start + len(group)) / len(parts))
-            parts, durations = batches, lengths
-            level += 1
-            final_start = 0.93
-        inputs, g, v, a = _crossfades(parts, durations)
-        n = len(parts)
         inputs += ["-loop", "1", "-t", f"{TITLE_S}", "-i", str(title_png)]
         g.append(f"[{n}:v]format=rgba,fade=in:st=0.4:d=0.8:alpha=1,fade=out:st={TITLE_S - 1:.2f}:d=0.9:alpha=1[tt]")
         g.append(f"{v}[tt]overlay=0:0:eof_action=pass,fade=in:st=0:d=0.8,format=yuv420p[vout]")
         if music:
             inputs += ["-ss", f"{max(0.0, offset - 0.0):.3f}", "-i", str(music[1])]
             m = n + 1
+            music_end = min(total, max(0, (_duration(music[1]) or total) - offset))
             g.append(f"{a}asplit[orig][key0]")
             g.append("[key0]highpass=f=250,lowpass=f=3500,volume=2[key]")
-            g.append(f"[{m}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{total:.3f},"
-                     f"afade=t=in:d=1.2,afade=t=out:st={max(0.0, total - 3.5):.3f}:d=3.5,volume=0.55[mus]")
+            g.append(f"[{m}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{music_end:.3f},"
+                     f"afade=t=in:d=1.2,afade=t=out:st={max(0.0, music_end - 3.5):.3f}:d=3.5,volume=0.55,apad,atrim=0:{total:.3f}[mus]")
             g.append("[mus][key]sidechaincompress=threshold=0.035:ratio=9:attack=40:release=700:makeup=1[duck]")
             g.append("[orig][duck]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[aout]")
         else:
