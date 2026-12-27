@@ -254,3 +254,26 @@ def test_engine_films_a_person_and_swaps_the_music(tmp_path, monkeypatch):
     assert [x["id"] for x in e.memories_of(other)] == [m["id"]]
     e.delete_persons([other])                         # deleted: the films go too
     assert not e.memories_of(other) and not list((cfg.storage / "memories").glob("*.*"))
+
+
+@needs_ffmpeg
+def test_batched_join_preserves_duration_and_handles_singleton(tmp_path, monkeypatch):
+    from minidv_archiver.media import ffprobe
+    monkeypatch.setattr(mem, "MAX_INPUTS", 3)
+    source = tmp_path / "clip.mp4"
+    _clip(source, size="320x180", rate=25, seconds=4)
+    # Eleven inputs including the end card exercise two passes and an odd tail.
+    items = [dict(_cand(i, "2018-01-01"), path=str(source), d=3.6) for i in range(10)]
+    out = tmp_path / "joined.mp4"
+    seen = []
+    mem.render(Config(storage=tmp_path), items, out, title="Group", subtitle="", music=None,
+               w=320, h=180, progress=seen.append, nice=False)
+    info = ffprobe(out)
+    assert abs(float(info["format"]["duration"]) - mem.total_length(items)) < 0.15
+    assert seen == sorted(seen) and seen[-1] > 0.95
+    assert not out.with_suffix(".work").exists()
+
+
+def test_join_reports_killed_process():
+    with pytest.raises(RuntimeError, match="killed"):
+        mem._check_join(-9, "")
