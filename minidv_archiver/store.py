@@ -679,12 +679,42 @@ class JobStore:
                  "group": r[6], "membership": self.membership(r[1], map(int, r[7].split(",")) if r[7] else [])}
                 for r in rows]
 
-    def face_scene_people(self) -> dict[tuple[str, str], dict[int, list[int]]]:
-        """{(tape_id, scene_id): {person_id: [seconds on screen]}} for every scene
-        with faces (the search's "with / without" filter)."""
-        out: dict[tuple[str, str], dict[int, list[int]]] = {}
+    def matching_scenes(self, workspace: str, groups: list[list[int]]) -> set[tuple[str, str]]:
+        """Use the person index. Alternatives in one group count only once."""
         with self._lock:
-            rows = self._conn.execute("SELECT tape_id, scene_id, person_id, times FROM face_tracks").fetchall()
+            rows = self._conn.execute("""
+                SELECT f.tape_id, f.scene_id
+                FROM json_each(?) AS g
+                CROSS JOIN json_each(g.value) AS p
+                JOIN face_tracks AS f ON f.person_id = p.value
+                WHERE f.workspace = ?
+                GROUP BY f.tape_id, f.scene_id
+                HAVING count(DISTINCT g.key) = ?
+            """, (json.dumps(groups), workspace, len(groups))).fetchall()
+        return set(rows)
+
+    def face_scene_people(self, *, workspace=None, keys=None) -> dict[tuple[str, str], dict[int, list[int]]]:
+        """Seconds by scene and person. Search only needs matching scenes or the displayed page."""
+        out: dict[tuple[str, str], dict[int, list[int]]] = {}
+        if keys is None:
+            sql = "SELECT tape_id, scene_id, person_id, times FROM face_tracks"
+            args = ()
+            if workspace is not None:
+                sql += " WHERE workspace=?"
+                args = (workspace,)
+        elif not keys:
+            return out
+        else:
+            sql = """
+                SELECT f.tape_id, f.scene_id, f.person_id, f.times
+                FROM json_each(?) AS scene
+                JOIN face_tracks AS f ON f.tape_id = json_extract(scene.value, '$[0]')
+                                     AND f.scene_id = json_extract(scene.value, '$[1]')
+                WHERE f.workspace = ?
+            """
+            args = (json.dumps(list(keys)), workspace)
+        with self._lock:
+            rows = self._conn.execute(sql, args).fetchall()
         for tape, scene, pid, times in rows:
             out.setdefault((tape, scene), {}).setdefault(pid, []).extend(json.loads(times))
         return out
@@ -1337,6 +1367,36 @@ class JobStore:
             f"WHERE workspace=? AND status='ready' AND {_VISIBLE} AND id IN "
             "(SELECT scene_id FROM basket WHERE workspace=? AND tape_id=?)",
             (workspace, workspace, media_tape))
+
+    def search_media(self, workspace: str, ids: list[int] | None, kinds: set[str],
+                     date_from: str, date_to: str) -> list[dict]:
+        """Read only the metadata used by result cards. None means no ID restriction."""
+        if ids == [] or not kinds:
+            return []
+        conditions = ["workspace=?", "status='ready'", _VISIBLE,
+                      "kind IN (SELECT value FROM json_each(?))",
+                      "(kind='photo' OR playable=1 OR proxy=1)"]
+        args = [workspace, json.dumps(sorted(kinds))]
+        if ids is not None:
+            conditions.append("id IN (SELECT value FROM json_each(?))")
+            args.append(json.dumps(ids))
+        if date_from or date_to:
+            # Same partial dates and manual overrides as media_library.effective_date.
+            date = "substr(coalesce(nullif(date_fix,''), taken), 1, 10)"
+            conditions.append("coalesce(date_fix,'') != 'unknown'")
+            if date_from:
+                conditions.append(f"{date} >= ?")
+                args.append(date_from)
+            if date_to:
+                conditions.append(f"substr({date},1,?) <= ?")
+                args.extend([len(date_to), date_to])
+        cols = ("id", "kind", "workspace", "album", "name", "duration", "taken", "date_fix",
+                "path", "parent_id", "playable", "proxy")
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {', '.join(cols)} FROM media WHERE {' AND '.join(conditions)} ORDER BY id",
+                args).fetchall()
+        return [dict(zip(cols, row)) for row in rows]
 
     def searchable_media_ids(self, workspace: str) -> set[str]:
         """Use recorded playback readiness for tag counts, without probing files."""

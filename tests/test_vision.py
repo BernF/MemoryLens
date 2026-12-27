@@ -200,7 +200,7 @@ def test_models_are_checked_before_use(tmp_path, monkeypatch):
 
 
 @needs_ffmpeg
-def test_frame_for_a_result_card(tmp_path):
+def test_frame_for_a_result_card(tmp_path, monkeypatch):
     cfg, s, src, ids = _library(tmp_path)
     vid = ids["VID_20080601_120000.mp4"]
     p = vision.frame_jpg(cfg, s, ml.MEDIA_TAPE, str(vid), 9.0)
@@ -209,6 +209,8 @@ def test_frame_for_a_result_card(tmp_path):
     r, g, b = Image.open(p).convert("RGB").resize((1, 1)).getpixel((0, 0))
     assert b > 150 and r < 80                                          # blue part of the film
     assert vision.frame_jpg(cfg, s, "../etc", "passwd", 0) is None
+    monkeypatch.setattr(ml, "video_path", lambda *_: pytest.fail("cached frame probed video source"))
+    assert vision.frame_jpg(cfg, s, ml.MEDIA_TAPE, str(vid), 9.0) == p
 
 
 def test_tag_counts_without_catalog_or_file_checks(tmp_path, vocab, monkeypatch):
@@ -305,3 +307,53 @@ def test_people_groups_search_preview_and_render(tmp_path, monkeypatch):
     clip = next(c for c in saved["plan"] if c["kind"] == "video")
     assert (clip["start"], clip["strict_end"]) == (1, 4)
     assert mem.fit_to_beats([clip], 2, 0, None)[0]["d"] == 3
+
+
+def test_search_uses_metadata_and_targeted_face_queries(tmp_path, monkeypatch):
+    cfg = Config(storage=tmp_path)
+    cfg.ensure_dirs()
+    store = JobStore(cfg.state / "jobs.db")
+    svc = vision.VisionService(cfg, store)
+    for i in range(1, 7):
+        store.media_seen(str(i), name=str(i), album="", kind="photo" if i < 3 else "video",
+                         size=1, mtime=1, workspace="other" if i == 6 else "default")
+        store.media_update(i, status="ready", taken="2000-06-15", duration=10, proxy=int(i in (3, 5, 6)),
+                           split=int(i == 5))
+    store.media_update(1, date_fix="unknown")
+    store.media_update(2, date_fix="2011-09")
+    for scene, ids in [(1, [1, 2]), (2, [2, 3, 4]), (3, [1, 3]), (6, [1, 3])]:
+        for pid in ids:
+            store._conn.execute("INSERT INTO face_tracks (person_id, workspace, tape_id, scene_id, embedding, "
+                                "quality, times) VALUES (?, ?, ?, ?, x'00', 1, '[2, 3]')",
+                                (pid, "other" if scene == 6 else "default", ml.MEDIA_TAPE, str(scene)))
+
+    def unexpected(*args):
+        pytest.fail("Search should not resolve media or scan the library")
+
+    monkeypatch.setattr(vision, "catalog", unexpected)
+    monkeypatch.setattr(ml, "derived", unexpected)
+    monkeypatch.setattr(ml, "video_path", unexpected)
+    monkeypatch.setattr(store, "media_ready", unexpected)
+    calls = []
+    original = store.face_scene_people
+
+    def limited(*, workspace, keys):
+        calls.append(set(keys))
+        return original(workspace=workspace, keys=keys)
+
+    monkeypatch.setattr(store, "face_scene_people", limited)
+    query = {"people_groups": [[1, 2], [3]], "people_mode": "strict"}
+    result = svc.search(query)
+    assert calls.pop() == {(ml.MEDIA_TAPE, "2"), (ml.MEDIA_TAPE, "3")}
+    assert (result["photos"], result["videos"]) == (1, 1)
+    assert result["results"][0]["moments"] == [[2, 4]]
+    assert result["results"][1]["people"] == [2, 3, 4]
+    assert svc.search(dict(query, without=[4]))["photos"] == 0
+    assert svc.search(dict(query, workspace="other"))["total"] == 1
+    assert svc.search({"date_from": "2011", "date_to": "2011-09"})["total"] == 1
+    assert svc.search({"date_to": "2010"})["total"] == 1
+    store.media_update(2, date_fix="2001")
+    assert svc.search({"date_from": "2011"})["total"] == 0
+    assert svc.search({"kinds": ["photo", "video"], "limit": 1})["total"] == 3
+    assert calls[-1] == {(ml.MEDIA_TAPE, "3")}
+    store.close()

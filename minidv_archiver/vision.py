@@ -265,10 +265,29 @@ def basket_catalog(config, store, workspace, items):
     docs = [store.get_index(tape) for tape in tapes]
     return _catalog_entries(config, store,
                             (doc for doc in docs if doc and (doc.get("workspace") or "default") == workspace),
-                            store.basket_media(workspace, MEDIA_TAPE))
+                            store.basket_media(workspace, MEDIA_TAPE), metadata_only=True)
 
 
-def _catalog_entries(config, store, docs, media):
+def _search_catalog(config, store, workspace, keys, kinds, date_from, date_to):
+    """Search never needs a filesystem path, even on the first request after a restart."""
+    if keys is not None and not keys:
+        return {}
+    docs = []
+    if "dv" in kinds:
+        if keys is None:
+            docs = store.list_index()
+        else:
+            tapes = {t for t, _ in keys if t != MEDIA_TAPE}
+            docs = [store.get_index(t) for t in sorted(tapes)]
+    ids = None if keys is None else [int(s) for t, s in keys if t == MEDIA_TAPE and s.isdigit()]
+    media_kinds = kinds & {"photo", "video"}
+    if "dvd" in kinds:
+        media_kinds.add("video")
+    media = store.search_media(workspace, ids, media_kinds, date_from, date_to)
+    return _catalog_entries(config, store, (doc for doc in docs if doc), media, metadata_only=True)
+
+
+def _catalog_entries(config, store, docs, media, *, metadata_only=False):
     from . import media_library as ml
     out: dict[tuple[str, str], dict] = {}
     for doc in docs:
@@ -281,22 +300,29 @@ def _catalog_entries(config, store, docs, media):
             out[(tape, s["scene_id"])] = {
                 "kind": "dv", "workspace": ws, "date": s.get("date"), "time": s.get("time"),
                 "label": doc.get("label") or tape, "scene_index": s.get("scene_index"),
-                "path": str(config.tapes / tape / f"{s['scene_id']}.mp4"),
+                "path": None if metadata_only else str(config.tapes / tape / f"{s['scene_id']}.mp4"),
                 "duration": (s.get("frame_count") or 0) / rate}
     parents: dict[int, dict | None] = {}
     for row in media:
-        if row["kind"] == "photo":
-            thumb = ml.derived(config, "thumbs", row["id"], ".jpg")
-            path, kind = (str(thumb) if thumb.exists() else row["path"]), "photo"
+        path, kind = None, row["kind"]
+        if kind == "photo":
+            if not metadata_only:
+                thumb = ml.derived(config, "thumbs", row["id"], ".jpg")
+                path = str(thumb) if thumb.exists() else row["path"]
         else:
-            p = ml.video_path(config, row)
-            if not p:
-                continue
+            if metadata_only:
+                if not row.get("playable") and row.get("proxy") != 1:
+                    continue
+            else:
+                video = ml.video_path(config, row)
+                if not video:
+                    continue
+                path = str(video)
             pid = row.get("parent_id")
             if pid and pid not in parents:
                 parents[pid] = store.media_get(pid)
             dvd = ml.is_dvd(parents.get(pid) or {} if pid else row)
-            path, kind = str(p), ("dvd" if dvd else "video")
+            kind = "dvd" if dvd else "video"
         date, tm = ml.effective_date(row)
         out[(ml.MEDIA_TAPE, str(row["id"]))] = {
             "kind": kind, "workspace": row.get("workspace") or "default", "date": date, "time": tm,
@@ -606,8 +632,15 @@ class VisionService:
         groups, mode = people_filter.parse(p)
         with_p, without_p = {int(x) for x in p.get("with") or []}, {int(x) for x in p.get("without") or []}
         q = (p.get("q") or "").strip()
-        cat = catalog(self.config, self.store)
-        people = self.store.face_scene_people()
+        required = groups + [[pid] for pid in sorted(with_p)]
+        matching = self.store.matching_scenes(ws, required) if required else None
+        excluded = self.store.matching_scenes(ws, [sorted(without_p)]) if without_p else set()
+        if matching is not None:
+            matching -= excluded
+        cat = _search_catalog(self.config, self.store, ws, matching, kinds, d0, d1)
+        people = {}
+        if matching is not None:
+            people = self.store.face_scene_people(workspace=ws, keys=matching & cat.keys())
         tags = self.db.tags_by_scene()
 
         def allowed(key, it) -> bool:
@@ -616,10 +649,7 @@ class VisionService:
             d = it["date"] or ""
             if (d0 or d1) and (not d or d < d0 or (d1 and d[: len(d1)] > d1)):
                 return False
-            here = people.get(key, {})
-            if not with_p <= set(here) or without_p & set(here):
-                return False
-            if any(not any(pid in here for pid in group) for group in groups):
+            if key in excluded or (matching is not None and key not in people):
                 return False
             have = {r[0] for r in tags.get(key, [])}
             return want <= have and not (avoid & have)
@@ -671,15 +701,22 @@ class VisionService:
                         "media_id": it.get("media_id"), "media_kind": it.get("media_kind"),
                         "duration": round(it["duration"] or 0, 2), "score": round(h["score"], 4),
                         "moments": [[round(a, 1), round(b, 1)] for a, b, _ in moments][:12],
-                        "people": sorted(here, key=lambda pid: -len(here[pid]))[:8],
                         "tags": sorted({r[0] for r in tags.get(k, [])})})
         if q and p.get("sort") != "date":
             out.sort(key=lambda r: -r["score"])
         else:
             out.sort(key=lambda r: (r["date"] or "9999", r["time"] or "", r["tape_id"], r["scene_id"]))
         limit = int(p.get("limit") or 300)
+        page = out[:limit]
+        if matching is None:
+            # Date, tag and text searches need names only for the visible page.
+            page_keys = [(r["tape_id"], r["scene_id"]) for r in page]
+            people = self.store.face_scene_people(workspace=ws, keys=page_keys)
+        for result in page:
+            here = people.get((result["tape_id"], result["scene_id"]), {})
+            result["people"] = sorted(here, key=lambda pid: -len(here[pid]))[:8]
         return {"total": len(out), **people_filter.counts(r["kind"] for r in out),
-                "results": out[:limit], "indexed": self.db.counts()}
+                "results": page, "indexed": self.db.counts()}
 
 
 def _merge(spans: list[tuple[float, float, float]], gap: float) -> list[tuple[float, float, float]]:
@@ -704,15 +741,13 @@ def frame_jpg(config, store, tape_id: str, scene_id: str, t: float) -> Path | No
         if row["kind"] == "photo":
             thumb = ml.derived(config, "thumbs", row["id"], ".jpg")
             return thumb if thumb.exists() else None
-        src = ml.video_path(config, row)
-    else:
-        if "/" in tape_id or "/" in scene_id or tape_id.startswith("."):
-            return None
-        src = config.tapes / tape_id / f"{scene_id}.mp4"
-    if not src or not Path(src).exists():
+    elif "/" in tape_id or "/" in scene_id or tape_id.startswith("."):
         return None
     out = config.storage / "vision" / "frames" / f"{hashlib.sha1(f'{tape_id}/{scene_id}'.encode()).hexdigest()[:16]}_{t:.1f}.jpg"
     if not out.exists():
+        src = ml.video_path(config, row) if tape_id == ml.MEDIA_TAPE else config.tapes / tape_id / f"{scene_id}.mp4"
+        if not src or not Path(src).exists():
+            return None
         out.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{max(0.0, t):.2f}", "-i", str(src),
                         "-frames:v", "1", "-vf", "scale='trunc(iw*sar/2)*2':ih,setsar=1,scale=360:-2", "-q:v", "4",
