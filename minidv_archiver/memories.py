@@ -35,6 +35,7 @@ import urllib.request
 from pathlib import Path
 
 W, H, FPS = 1280, 720, 50
+MAX_INPUTS = 8             # bound concurrent decoders and cross-fade buffers
 XFADE = 0.6                 # cross-fade between pieces (s)
 PHOTO_S = 3.2               # nominal photo length before beat fitting
 MIN_PIECE, MAX_PIECE = 2.6, 7.5
@@ -274,8 +275,27 @@ def _bucket_key(dates: list[str]):
     return lambda d: d[:10]
 
 
-def candidates(config, store, person: dict) -> list[dict]:
-    """Every moment of ``person`` (faces.person_detail) a film could use."""
+def shared_appearances(store, groups, mode):
+    from . import faces, people_filter
+    tracks, by_scene = [], {}
+    for group in groups:
+        for pid in group:
+            for track in store.face_tracks(pid):
+                key = track["tape_id"], track["scene_id"]
+                by_scene.setdefault(key, {}).setdefault(pid, []).extend(track["times"])
+                tracks.append(track)
+    matches = {key: here for key, here in by_scene.items()
+               if all(any(pid in here for pid in group) for group in groups)}
+    data = faces.appearances(store, [t for t in tracks if (t["tape_id"], t["scene_id"]) in matches])
+    for scene in data["scenes"]:
+        here = matches[scene["tape_id"], scene["scene_id"]]
+        # The old segments helper bridges a missing second, which would break strict overlap.
+        scene["segments"] = [[a, b - 1] for a, b in people_filter.spans(groups, mode, here)]
+    return data
+
+
+def candidates(config, store, person: dict, *, mode=None, preview=False) -> list[dict]:
+    """Preview uses catalog metadata without opening each original on network storage."""
     from . import media_library as ml
     quality: dict[tuple, float] = {}
     for t in person.get("tracks", []):
@@ -306,10 +326,16 @@ def candidates(config, store, person: dict) -> list[dict]:
             rate = 30000 / 1001 if meta.get("standard") == "NTSC" else 25
             dur = (meta.get("frame_count") or 0) / rate
             kind = "dv"
-        if not path or not Path(path).exists() or dur < MIN_PIECE:
+        if not path or (not preview and not Path(path).exists()) or dur < MIN_PIECE:
             continue
         for a, b in sc.get("segments") or []:
             seen = b - a + 1
+            if mode == "strict":
+                length = min(MAX_PIECE, seen, dur - a)
+                if length >= MIN_PIECE:
+                    out.append({**base, "kind": kind, "path": str(path), "start": a, "length": length,
+                                "duration": dur, "strict_end": a + length, "score": q})
+                continue
             length = min(MAX_PIECE, max(3.5, seen + 2.0), dur)
             centre = (a + b + 1) / 2
             start = min(max(0.0, centre - length / 2), max(0.0, dur - length))
@@ -318,13 +344,17 @@ def candidates(config, store, person: dict) -> list[dict]:
     return out
 
 
+def filtered(cands, sources, date_from, date_to):
+    return [dict(c) for c in cands if c["kind"] in sources
+            and (not date_from or (c["date"] or "") >= date_from)
+            and (not date_to or (c["date"] or "9999")[: len(date_to)] <= date_to)]
+
+
 def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozenset(),
          date_from: str | None = None, date_to: str | None = None, sources=("dv", "video", "photo")) -> list[dict]:
     """The moments for one film, in recording order (see the module docstring)."""
     rnd = random.Random(seed)
-    pool = [dict(c) for c in cands if c["kind"] in sources
-            and (not date_from or (c["date"] or "") >= date_from)
-            and (not date_to or (c["date"] or "9999")[: len(date_to)] <= date_to)]
+    pool = filtered(cands, sources, date_from, date_to)
     if sum(1 for c in pool if c["date"]) >= 6:
         pool = [c for c in pool if c["date"]]                      # undated only when there's nothing else
     for c in pool:
@@ -380,6 +410,8 @@ def fit_to_beats(items: list[dict], period: float, offset: float, music_s: float
         d = k * beat + XFADE
         if c["kind"] != "photo":
             d = min(d, c["duration"] - c["start"]) if c.get("duration") else d
+            if "strict_end" in c:
+                d = min(d, c["strict_end"] - c["start"])
             if d < MIN_PIECE:
                 continue
         out.append({**c, "d": round(d, 3)})
@@ -433,6 +465,11 @@ def text_layer(path: Path, lines: list[tuple[str, int, bool]], *, w: int, h: int
         lines = lines + [("", 1, False)]
     fonts = [_font(max(10, int(size * s)), bold) for _, size, bold in lines]
     draw0 = ImageDraw.Draw(Image.new("L", (1, 1)))
+    # Several full names can easily exceed the width of the opening and end cards.
+    for i, (text, size, bold) in enumerate(lines):
+        width = draw0.textlength(text, font=fonts[i])
+        if width > w * 0.9:
+            fonts[i] = _font(max(1, int(size * s * w * 0.9 / width)), bold)
     boxes = [draw0.textbbox((0, 0), t, font=f) for (t, _, _), f in zip(lines, fonts)]
     gap = int(10 * s)
     block_h = sum(b[3] - b[1] for b in boxes) + gap * (len(lines) - 1)
@@ -580,6 +617,23 @@ def _piece_cmd(c: dict, part: Path, cap: Path | None, *, w: int, h: int, still: 
             *af, *enc]
 
 
+def _crossfades(parts, durations):
+    inputs = [x for p in parts for x in ("-threads", "1", "-i", str(p))]
+    graph, video, audio, offset = [], "[0:v]", "[0:a]", 0.0
+    for k in range(1, len(parts)):
+        offset += durations[k - 1] - XFADE
+        graph.append(f"{video}[{k}:v]xfade=transition=fade:duration={XFADE}:offset={offset:.3f}[x{k}]")
+        graph.append(f"{audio}[{k}:a]acrossfade=d={XFADE}:c1=tri:c2=tri[y{k}]")
+        video, audio = f"[x{k}]", f"[y{k}]"
+    return inputs, graph, video, audio
+
+
+def _check_join(code, stderr):
+    if code:
+        detail = stderr.strip()[-240:] or ("killed (check available memory)" if code == -9 else "no diagnostics")
+        raise RuntimeError(f"FFmpeg joining film ({code}): {detail}")
+
+
 def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, music: tuple[dict, Path] | None,
            offset: float = 0.0, lang: str = "pl", w: int | None = None, h: int | None = None, progress=None,
            check=lambda: None, nice: bool = True) -> float:
@@ -604,7 +658,7 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
             if c["kind"] == "photo":
                 still = work / f"still{i:03d}.jpg"
                 photo_still(Path(c["path"]), still, w, h)
-            elif i:
+            elif i and "strict_end" not in c:
                 c = {**c, "start": _quiet_start(c["path"], c["start"])}
             part = work / f"p{i:03d}.mkv"
             subprocess.run(pre + _piece_cmd(c, part, cap, w=w, h=h, still=still), check=True, capture_output=True)
@@ -629,14 +683,37 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
         title_png = work / "title.png"
         text_layer(title_png, [(title, 96, True), (subtitle, 38, False)], w=w, h=h, where="centre")
 
-        inputs = [x for p in parts for x in ("-i", str(p))]
+        # Limit the number of open video decoders, even for a long film.
+        # Only the last pass applies titles, music and the final lossy encode.
+        final_start = 0.85
+        level = 0
+        while len(parts) > MAX_INPUTS:
+            batches, lengths = [], []
+            for start in range(0, len(parts), MAX_INPUTS):
+                check()
+                group = parts[start:start + MAX_INPUTS]
+                times = durations[start:start + MAX_INPUTS]
+                batch = work / f"batch-{level}-{start}.mkv"
+                if len(group) == 1:
+                    batch = group[0]
+                else:
+                    inputs, graph, v, a = _crossfades(group, times)
+                    cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", *inputs,
+                           "-filter_complex_threads", "2", "-filter_complex", ";".join(graph),
+                           "-map", v, "-map", a, "-c:v", "libx264", "-preset", "ultrafast",
+                           "-crf", "0", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", str(batch)]
+                    result = subprocess.run(pre + cmd, capture_output=True, text=True)
+                    _check_join(result.returncode, result.stderr)
+                    for part in group:
+                        part.unlink()
+                batches.append(batch)
+                lengths.append(sum(times) - XFADE * (len(times) - 1))
+                report(final_start + (0.93 - final_start) * (start + len(group)) / len(parts))
+            parts, durations = batches, lengths
+            level += 1
+            final_start = 0.93
+        inputs, g, v, a = _crossfades(parts, durations)
         n = len(parts)
-        g, v, a, off = [], "[0:v]", "[0:a]", 0.0
-        for k in range(1, n):
-            off += durations[k - 1] - XFADE
-            g.append(f"{v}[{k}:v]xfade=transition=fade:duration={XFADE}:offset={off:.3f}[x{k}]")
-            g.append(f"{a}[{k}:a]acrossfade=d={XFADE}:c1=tri:c2=tri[y{k}]")
-            v, a = f"[x{k}]", f"[y{k}]"
         inputs += ["-loop", "1", "-t", f"{TITLE_S}", "-i", str(title_png)]
         g.append(f"[{n}:v]format=rgba,fade=in:st=0.4:d=0.8:alpha=1,fade=out:st={TITLE_S - 1:.2f}:d=0.9:alpha=1[tt]")
         g.append(f"{v}[tt]overlay=0:0:eof_action=pass,fade=in:st=0:d=0.8,format=yuv420p[vout]")
@@ -651,7 +728,7 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
             g.append("[orig][duck]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[aout]")
         else:
             g.append(f"{a}anull[aout]")
-        cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(g),
+        cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", *inputs, "-filter_complex_threads", "2", "-filter_complex", ";".join(g),
                "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-t", f"{total:.3f}",
                "-metadata", f"title={title} — {subtitle}",
@@ -661,12 +738,12 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
         for line in proc.stdout:
             if line.startswith("out_time_us="):
                 try:
-                    report(0.85 + 0.15 * min(1.0, int(line.split("=")[1]) / 1e6 / total))
+                    fraction = min(1.0, int(line.split("=")[1]) / 1e6 / total)
+                    report(final_start + (1 - final_start) * fraction)
                 except ValueError:
                     pass
         err = proc.stderr.read()
-        if proc.wait():
-            raise RuntimeError(err[-400:] or "ffmpeg")
+        _check_join(proc.wait(), err)
         out.with_suffix(".part.mp4").replace(out)
         return round(total, 2)
     finally:

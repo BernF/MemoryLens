@@ -1395,7 +1395,7 @@ function filmYears() {
 function renderFilms() {
   const box = $('#personFilms');
   if (!box || !people.person) return;
-  const o = films.opts, years = filmYears();
+  const o = films.opts, years = films.years || filmYears();
   box.dataset.sig = films.list.map(f => f.id + f.status + (f.updated_at || '')).join();
   const panel = films.open ? `
     <div class="mb-3 rounded-xl border border-brand-500/40 bg-brand-50/40 p-4 text-gray-700 dark:bg-brand-500/[0.06] dark:text-gray-300">
@@ -1409,6 +1409,8 @@ function renderFilms() {
             <select id="filmTo" class="h-8 rounded-lg border border-gray-300 bg-white px-2 text-gray-700 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"><option value="">${L('film.toEnd')}</option>${years.map(y => `<option ${o.to === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
           <div><div class="mb-1 font-semibold text-gray-700 dark:text-gray-200">${L('film.sources')}</div>
             ${['dv', 'video', 'photo'].map(sx => `<label class="mr-3 inline-flex items-center gap-1.5"><input type="checkbox" data-film-src="${sx}" ${o.sources.includes(sx) ? 'checked' : ''}> ${L('film.src.' + sx)}</label>`).join('')}</div>
+          ${groupEditor(films)}
+          <p id="filmCount" role="status" class="font-semibold text-brand-500"></p>
           <p class="text-gray-400">${L('film.hint')}</p>
         </div>
         <div><div class="mb-1 text-theme-xs font-semibold text-gray-700 dark:text-gray-200">${L('film.music')}</div>${musicPicker()}</div>
@@ -1423,10 +1425,12 @@ function renderFilms() {
     ${panel}
     ${films.list.length ? `<div class="grid gap-3 lg:grid-cols-2">${films.list.map(f => filmCard(f)).join('')}</div>`
       : films.open ? '' : `<p class="text-theme-xs text-gray-400">${L('film.empty')}</p>`}`;
+  if (films.open) previewFilm();
 }
 function filmCard(f) {
   const live = f.status === 'QUEUED' || f.status === 'RUNNING', p = f.params || {};
-  const what = [L('film.len.' + (p.length || 'medium')), p.date_from || p.date_to ? `${p.date_from || '…'}–${p.date_to || '…'}` : '',
+  const what = [p.people_mode ? L('match.' + p.people_mode) : '', L('film.len.' + (p.length || 'medium')),
+    p.date_from || p.date_to ? `${p.date_from || '…'}–${p.date_to || '…'}` : '',
     f.music ? '♪ ' + esc(f.music.title) : L('film.noMusic')].filter(Boolean).join(' · ');
   return `
     <div class="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-white/[0.02]">
@@ -1457,6 +1461,7 @@ function filmPreview(id) {
   filmAudio.play().catch(e => alert(e.message));
 }
 $('#peopleView').addEventListener('change', e => {
+  if (editGroup(e, films)) { renderFilms(); return; }
   if (e.target.name === 'filmMusic') films.pick = e.target.value;
   else if (e.target.id === 'filmFrom') films.opts.from = e.target.value;
   else if (e.target.id === 'filmTo') films.opts.to = e.target.value;
@@ -1464,11 +1469,13 @@ $('#peopleView').addEventListener('change', e => {
     const s = new Set(films.opts.sources); e.target.checked ? s.add(e.target.dataset.filmSrc) : s.delete(e.target.dataset.filmSrc);
     films.opts.sources = [...s];
   }
+  if (e.target.dataset.filmSrc || ['filmFrom', 'filmTo'].includes(e.target.id)) previewFilm();
 });
 $('#peopleView').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'filmSearchQ') { e.preventDefault(); $('#filmSearchGo').click(); } });
 $('#peopleView').addEventListener('click', e => {
   const t = e.target, pid = films.pid;
-  if (t.id === 'filmNew' || t.id === 'filmNew2') { films.open = true; films.changing = null; renderFilms(); loadMusic(); $('#personFilms').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (t.id === 'filmNew' || t.id === 'filmNew2') { openFilmEditor(); return; }
+  if (editGroup(e, films)) { renderFilms(); return; }
   if (t.id === 'filmCancel') { films.open = false; renderFilms(); return; }
   const len = t.closest('[data-film-len]'); if (len) { films.opts.length = len.dataset.filmLen; renderFilms(); return; }
   const md = t.closest('[data-film-mood]'); if (md) { films.mood = md.dataset.filmMood; renderFilms(); return; }
@@ -1488,8 +1495,8 @@ $('#peopleView').addEventListener('click', e => {
     if (o.from && o.to && o.from > o.to) { alert(L('film.badPeriod')); return; }
     t.disabled = true;
     personAction(async () => {
-      await postJSON(`/api/persons/${pid}/memories`, { length: o.length, sources: o.sources, music: films.pick || null,
-        date_from: o.from || null, date_to: o.to || null, lang: window.i18n.lang });
+      await postJSON(`/api/persons/${pid}/memories`, { ...filmFilters(), length: o.length,
+        music: films.pick || null, lang: window.i18n.lang });
       films.open = false; if (filmAudio) filmAudio.pause(); await loadFilms(); refresh();
     });
     return;
@@ -2308,7 +2315,7 @@ const _lp = $('#langPick'); if (_lp) { _lp.value = window.i18n.lang; _lp.addEven
 // you ask it (free text and/or tags, kind, dates, who must / mustn't be there) and
 // collect the moments you want into the basket, exported as a ZIP of clips + a list.
 const srch = { tags: null, cats: {}, q: '', inc: new Set(), exc: new Set(), kinds: new Set(['dv', 'dvd', 'video', 'photo']),
-  from: '', to: '', with: new Set(), without: new Set(), sort: 'score', res: null, busy: false, allTags: false,
+  from: '', to: '', groups: [], mode: 'moment', without: new Set(), sort: 'score', res: null, busy: false, allTags: false,
   basket: [], exportTok: null, people: null };
 const KIND_ICON = { dv: '📼', dvd: '📀', video: '🎬', photo: '📷' };
 let visionPoll = 0, lastBuilds = [];
@@ -2317,8 +2324,9 @@ async function openSearch() {
   const load = ++searchLoad, ws = currentWorkspace;
   const active = () => load === searchLoad && ws === currentWorkspace && currentRoute().section === 'szukaj';
   if (srch.workspace !== ws) {
+    ++searchRequest;
     srch.workspace = ws;
-    srch.with.clear(); srch.without.clear(); srch.res = null; srch.basket = [];
+    srch.groups = []; srch.mode = 'moment'; srch.without.clear(); srch.res = null; srch.basket = [];
     $('#searchView').innerHTML = '';
   }
   srch.tags = srch.people = srch.tagsError = srch.peopleError = null;
@@ -2378,11 +2386,108 @@ function personChips(set, attr) {
     return `<span class="inline-flex items-center gap-1 rounded-full bg-gray-100 py-0.5 pl-0.5 pr-2 text-theme-xs dark:bg-white/[0.06]">${avatar(p && p.cover, 'h-5 w-5')}${esc(p ? p.name : '#' + id)}<button type="button" data-${attr}-del="${id}" class="text-gray-400 hover:text-error-500">✕</button></span>`; }).join('');
 }
 const searchSelect = cls => `h-8 rounded-lg border border-gray-300 bg-white px-2 text-theme-xs text-gray-700 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200 ${cls || ''}`;
+// The first person on a film owns the saved film. Others can be alternatives.
+function groupOptions(state) {
+  return { people_groups: state.groups.map(g => [...g]), people_mode: state.mode };
+}
+function groupEditor(state) {
+  const used = new Set(state.groups.flat());
+  const options = state.people || [];
+  const choices = options.filter(p => !used.has(p.id) && !state.without?.has(p.id))
+    .map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  const picker = (index, label) => `<select data-group-add="${index}" aria-label="${label}" class="${searchSelect('max-w-full')}" ${choices ? '' : 'disabled'}>
+    <option value="">${state.people ? label : L('loading')}</option>${choices}</select>`;
+  const rows = state.groups.map((group, i) => {
+    const chips = group.map(id => {
+      const p = options.find(x => x.id === id) || (state.pid === id && people.person);
+      const name = esc(p?.name || '#' + id);
+      return `<span class="inline-flex items-center gap-1 rounded-full bg-gray-100 py-0.5 pl-0.5 pr-2 dark:bg-white/[0.06]">
+        ${avatar(p?.cover, 'h-5 w-5')}${name}${state.pid === id ? '' : `<button type="button" data-group-remove="${id}" aria-label="${L('match.remove')} ${name}" class="text-gray-400 hover:text-error-500">✕</button>`}</span>`;
+    }).join(`<b class="text-gray-500">${L('match.or')}</b>`);
+    return `<div class="flex flex-wrap items-center gap-1.5">${chips} ${picker(i, L('match.alternative'))}</div>`;
+  }).join(`<div class="my-1 font-semibold text-brand-500">${L('match.and')}</div>`);
+  return `<div class="space-y-2">
+    <div class="font-semibold">${L('match.people')}</div>
+    ${rows ? `<div>${rows}</div>` : ''}
+    ${picker(state.groups.length, L(rows ? 'match.group' : 'search.addPerson'))}
+    ${rows ? `<div><label>${L('match.video')} <select class="${searchSelect()}" data-group-mode>
+      ${['moment','recording','strict'].map(m => `<option value="${m}" ${state.mode === m ? 'selected' : ''}>${L('match.' + m)}</option>`).join('')}
+    </select></label><p class="mt-1 text-gray-500 dark:text-gray-400">${L('match.help.' + state.mode)}
+    ${state === films ? L('match.min') : ''}</p></div>` : ''}
+  </div>`;
+}
+
+function editGroup(event, state) {
+  const t = event.target;
+  if (event.type === 'click') {
+    const button = t.closest('[data-group-remove]');
+    if (!button) return false;
+    state.groups = state.groups.map(g => g.filter(id => id !== +button.dataset.groupRemove)).filter(g => g.length);
+  } else if (t.hasAttribute('data-group-mode')) state.mode = t.value;
+  else if (t.hasAttribute('data-group-add') && t.value) {
+    const i = +t.dataset.groupAdd;
+    if (i === state.groups.length) state.groups.push([]);
+    state.groups[i].push(+t.value);
+  } else return false;
+  return true;
+}
+
+function filmFilters() {
+  const o = films.opts;
+  return { ...groupOptions(films), sources: o.sources, date_from: o.from || null, date_to: o.to || null };
+}
+let filmCountTimer;
+function previewFilm() {
+  clearTimeout(filmCountTimer);
+  const box = $('#filmCount'), go = $('#filmGo');
+  if (!box || !go) return;
+  const pid = films.pid, params = filmFilters();
+  box.textContent = params.sources.length ? L('loading') : L('film.needSource');
+  go.disabled = true;
+  if (!params.sources.length) return;
+  filmCountTimer = setTimeout(async () => {
+    try {
+      const result = await postJSON(`/api/persons/${pid}/memories/preview`, params);
+      if (box !== $('#filmCount') || JSON.stringify(params) !== JSON.stringify(filmFilters())) return;
+      const years = [...new Set([...result.years, films.opts.from, films.opts.to].filter(Boolean))].sort();
+      films.years = years;
+      for (const id of ['filmFrom', 'filmTo']) {
+        const select = $('#' + id), selected = select.value;
+        select.options.length = 1;
+        for (const year of years) select.add(new Option(year, year));
+        select.value = selected;
+      }
+      box.textContent = L('match.count', result) + (result.pieces < 2 ? ' · ' + L('match.few') : '');
+      go.disabled = result.pieces < 2;
+    } catch (e) { if (JSON.stringify(params) === JSON.stringify(filmFilters())) box.textContent = e.message; }
+  }, 250);
+}
+
+async function openFilmEditor() {
+  const pid = films.pid;
+  films.groups = [[pid]];
+  films.years = null;
+  films.opts.from = films.opts.to = '';
+  films.mode = 'moment';
+  films.people = null;
+  films.open = true;
+  films.changing = null;
+  renderFilms();
+  loadMusic();
+  $('#personFilms').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  try {
+    const list = await api('/api/persons/named' + wsQS());
+    if (pid !== films.pid || !films.open) return;
+    films.people = list.sort((a, b) => a.name.localeCompare(b.name));
+    renderFilms();
+  } catch (e) { if (pid === films.pid) alert(e.message); }
+}
+
 function renderSearchPeople() {
   const pick = (id, set) => `<select id="${id}" class="${searchSelect()}" ${srch.people ? '' : 'disabled'}><option value="">${L(srch.people || srch.peopleError ? 'search.addPerson' : 'loading')}</option>${(srch.people || []).filter(p => !set.has(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>`;
   $('#searchPeople').innerHTML = `
-      <div><div class="mb-1 font-semibold">${L('search.with')}</div><div class="flex flex-wrap items-center gap-1.5">${personChips(srch.with, 'with')} ${pick('searchWith', srch.with)}</div></div>
-      <div><div class="mb-1 font-semibold">${L('search.without')}</div><div class="flex flex-wrap items-center gap-1.5">${personChips(srch.without, 'without')} ${pick('searchWithout', srch.without)}</div></div>
+      ${groupEditor(srch)}
+      <div><div class="mb-1 font-semibold">${L('search.without')}</div><div class="flex flex-wrap items-center gap-1.5">${personChips(srch.without, 'without')} ${pick('searchWithout', new Set([...srch.without, ...srch.groups.flat()]))}</div></div>
       ${srch.peopleError ? `<p class="text-theme-xs text-error-500">${esc(srch.peopleError)}</p>` : ''}`;
 }
 function renderSearchTags() {
@@ -2420,17 +2525,25 @@ function renderSearchForm() {
 }
 function searchParams() {
   return { q: srch.q, tags: [...srch.inc], not_tags: [...srch.exc], kinds: [...srch.kinds], date_from: srch.from || null,
-    date_to: srch.to || null, with: [...srch.with], without: [...srch.without], sort: srch.sort };
+    date_to: srch.to || null, ...groupOptions(srch), without: [...srch.without], sort: srch.sort };
 }
-async function runSearch() {
+let searchRequest = 0;
+async function runSearch(limit = 300) {
+  const request = ++searchRequest;
+  srch.res = null; srch.busy = false;
   const view = $('#searchView');
-  if (!srch.q && !srch.inc.size && !srch.with.size && !srch.from && !srch.to && srch.kinds.size === 4) {
+  if (!srch.q && !srch.inc.size && !srch.groups.length && !srch.from && !srch.to && srch.kinds.size === 4) {
     view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('search.askSomething')}</p>`; return;
   }
   srch.busy = true; view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('search.searching')}</p>`;
-  try { srch.res = await postJSON('/api/vision/search' + wsQS(), searchParams()); }
-  catch (e) { view.innerHTML = `<p class="text-error-500">${esc(e.message)}</p>`; return; }
-  finally { srch.busy = false; }
+  try {
+    const result = await postJSON('/api/vision/search' + wsQS(), { ...searchParams(), limit });
+    if (request !== searchRequest) return;
+    srch.res = result;
+  } catch (e) {
+    if (request === searchRequest) view.innerHTML = `<p class="text-error-500">${esc(e.message)}</p>`;
+    return;
+  } finally { if (request === searchRequest) srch.busy = false; }
   renderResults();
 }
 const frameUrl = (r, t) => `/api/vision/frame/${encodeURIComponent(r.tape_id)}/${encodeURIComponent(r.scene_id)}/${(+t).toFixed(1)}.jpg`;
@@ -2444,7 +2557,8 @@ function renderResults() {
   const peopleName = id => ((srch.people || []).find(p => p.id === id) || {}).name;
   view.innerHTML = `
     <div class="mb-3 flex flex-wrap items-center gap-3 text-theme-xs text-gray-500">
-      <span>${L('search.found', { n: res.total })}${res.total > res.results.length ? ' · ' + L('search.shown', { n: res.results.length }) : ''}</span>
+      <span>${L('match.count', res)}${res.total > res.results.length ? ' · ' + L('search.shown', { n: res.results.length }) : ''}</span>
+      ${res.total > res.results.length ? `<button id="searchMore" class="${BTN}">${L('match.more')}</button>` : ''}
       <button id="searchAddAll" class="${BTN}">${L('search.addAll')}</button>
     </div>
     <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">${res.results.map((r, i) => {
@@ -2517,10 +2631,9 @@ $('#searchForm').addEventListener('change', e => {
   else if (t.id === 'searchTo') srch.to = t.value.trim();
   else if (t.id === 'searchSort') srch.sort = t.value;
   else if (t.id === 'searchAllTags') { srch.allTags = t.checked; renderSearchForm(); return; }
-  else if ((t.id === 'searchWith' || t.id === 'searchWithout') && t.value) {
-    const id = +t.value; (t.id === 'searchWith' ? srch.with : srch.without).add(id);
-    (t.id === 'searchWith' ? srch.without : srch.with).delete(id);
-  } else return;
+  else if (t.id === 'searchWithout' && t.value) {
+    srch.without.add(+t.value);
+  } else if (!editGroup(e, srch)) return;
   srch.q = $('#searchQ').value.trim(); renderSearchForm(); runSearch();
 });
 $('#searchForm').addEventListener('click', e => {
@@ -2530,12 +2643,13 @@ $('#searchForm').addEventListener('click', e => {
     if (srch.inc.has(id)) { srch.inc.delete(id); srch.exc.add(id); } else if (srch.exc.has(id)) srch.exc.delete(id); else srch.inc.add(id);
   } else if (e.target.id === 'searchTagsClear') { srch.inc.clear(); srch.exc.clear(); }
   else {
-    const w = e.target.closest('[data-with-del]'), wo = e.target.closest('[data-without-del]');
-    if (w) srch.with.delete(+w.dataset.withDel); else if (wo) srch.without.delete(+wo.dataset.withoutDel); else return;
+    const wo = e.target.closest('[data-without-del]');
+    if (wo) srch.without.delete(+wo.dataset.withoutDel); else if (!editGroup(e, srch)) return;
   }
   srch.q = $('#searchQ').value.trim(); renderSearchForm(); runSearch();
 });
 $('#searchView').addEventListener('click', e => {
+  if (e.target.id === 'searchMore') { runSearch(srch.res.results.length + 300); return; }
   const pl = e.target.closest('[data-res-play]');
   if (pl) { playResult(srch.res.results[+pl.dataset.resPlay], +pl.dataset.at); return; }
   const ad = e.target.closest('[data-res-add]');

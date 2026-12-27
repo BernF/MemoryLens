@@ -364,6 +364,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/vision/pause":
                 ENGINE.store.set_meta("vision_paused", "1" if self.body().get("paused") else "0")
                 return self.json({"paused": ENGINE.store.get_meta("vision_paused") == "1"})
+            if len(mp) == 5 and mp[:2] == ["api", "persons"] and mp[2].isdigit() and mp[3:] == ["memories", "preview"]:
+                return self.json(ENGINE.preview_memory(int(mp[2]), self.body()))
             if len(mp) == 4 and mp[:2] == ["api", "persons"] and mp[2].isdigit() and mp[3] == "memories":
                 return self.json(ENGINE.create_memory(int(mp[2]), self.body()), 202)
             if len(mp) == 4 and mp[:2] == ["api", "memories"] and mp[2].isdigit() and mp[3] == "music":
