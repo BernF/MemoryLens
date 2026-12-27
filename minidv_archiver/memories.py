@@ -274,8 +274,27 @@ def _bucket_key(dates: list[str]):
     return lambda d: d[:10]
 
 
-def candidates(config, store, person: dict) -> list[dict]:
-    """Every moment of ``person`` (faces.person_detail) a film could use."""
+def shared_appearances(store, groups, mode):
+    from . import faces, people_filter
+    tracks, by_scene = [], {}
+    for group in groups:
+        for pid in group:
+            for track in store.face_tracks(pid):
+                key = track["tape_id"], track["scene_id"]
+                by_scene.setdefault(key, {}).setdefault(pid, []).extend(track["times"])
+                tracks.append(track)
+    matches = {key: here for key, here in by_scene.items()
+               if all(any(pid in here for pid in group) for group in groups)}
+    data = faces.appearances(store, [t for t in tracks if (t["tape_id"], t["scene_id"]) in matches])
+    for scene in data["scenes"]:
+        here = matches[scene["tape_id"], scene["scene_id"]]
+        # The old segments helper bridges a missing second, which would break strict overlap.
+        scene["segments"] = [[a, b - 1] for a, b in people_filter.spans(groups, mode, here)]
+    return data
+
+
+def candidates(config, store, person: dict, *, mode=None, preview=False) -> list[dict]:
+    """Preview uses catalog metadata without opening each original on network storage."""
     from . import media_library as ml
     quality: dict[tuple, float] = {}
     for t in person.get("tracks", []):
@@ -306,10 +325,16 @@ def candidates(config, store, person: dict) -> list[dict]:
             rate = 30000 / 1001 if meta.get("standard") == "NTSC" else 25
             dur = (meta.get("frame_count") or 0) / rate
             kind = "dv"
-        if not path or not Path(path).exists() or dur < MIN_PIECE:
+        if not path or (not preview and not Path(path).exists()) or dur < MIN_PIECE:
             continue
         for a, b in sc.get("segments") or []:
             seen = b - a + 1
+            if mode == "strict":
+                length = min(MAX_PIECE, seen, dur - a)
+                if length >= MIN_PIECE:
+                    out.append({**base, "kind": kind, "path": str(path), "start": a, "length": length,
+                                "duration": dur, "strict_end": a + length, "score": q})
+                continue
             length = min(MAX_PIECE, max(3.5, seen + 2.0), dur)
             centre = (a + b + 1) / 2
             start = min(max(0.0, centre - length / 2), max(0.0, dur - length))
@@ -318,13 +343,17 @@ def candidates(config, store, person: dict) -> list[dict]:
     return out
 
 
+def filtered(cands, sources, date_from, date_to):
+    return [dict(c) for c in cands if c["kind"] in sources
+            and (not date_from or (c["date"] or "") >= date_from)
+            and (not date_to or (c["date"] or "9999")[: len(date_to)] <= date_to)]
+
+
 def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozenset(),
          date_from: str | None = None, date_to: str | None = None, sources=("dv", "video", "photo")) -> list[dict]:
     """The moments for one film, in recording order (see the module docstring)."""
     rnd = random.Random(seed)
-    pool = [dict(c) for c in cands if c["kind"] in sources
-            and (not date_from or (c["date"] or "") >= date_from)
-            and (not date_to or (c["date"] or "9999")[: len(date_to)] <= date_to)]
+    pool = filtered(cands, sources, date_from, date_to)
     if sum(1 for c in pool if c["date"]) >= 6:
         pool = [c for c in pool if c["date"]]                      # undated only when there's nothing else
     for c in pool:
@@ -380,6 +409,8 @@ def fit_to_beats(items: list[dict], period: float, offset: float, music_s: float
         d = k * beat + XFADE
         if c["kind"] != "photo":
             d = min(d, c["duration"] - c["start"]) if c.get("duration") else d
+            if "strict_end" in c:
+                d = min(d, c["strict_end"] - c["start"])
             if d < MIN_PIECE:
                 continue
         out.append({**c, "d": round(d, 3)})
@@ -433,6 +464,11 @@ def text_layer(path: Path, lines: list[tuple[str, int, bool]], *, w: int, h: int
         lines = lines + [("", 1, False)]
     fonts = [_font(max(10, int(size * s)), bold) for _, size, bold in lines]
     draw0 = ImageDraw.Draw(Image.new("L", (1, 1)))
+    # Several full names can easily exceed the width of the opening and end cards.
+    for i, (text, size, bold) in enumerate(lines):
+        width = draw0.textlength(text, font=fonts[i])
+        if width > w * 0.9:
+            fonts[i] = _font(max(1, int(size * s * w * 0.9 / width)), bold)
     boxes = [draw0.textbbox((0, 0), t, font=f) for (t, _, _), f in zip(lines, fonts)]
     gap = int(10 * s)
     block_h = sum(b[3] - b[1] for b in boxes) + gap * (len(lines) - 1)
@@ -604,7 +640,7 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
             if c["kind"] == "photo":
                 still = work / f"still{i:03d}.jpg"
                 photo_still(Path(c["path"]), still, w, h)
-            elif i:
+            elif i and "strict_end" not in c:
                 c = {**c, "start": _quiet_start(c["path"], c["start"])}
             part = work / f"p{i:03d}.mkv"
             subprocess.run(pre + _piece_cmd(c, part, cap, w=w, h=h, still=still), check=True, capture_output=True)

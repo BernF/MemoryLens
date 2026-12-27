@@ -259,3 +259,49 @@ def test_concurrent_catalog_reads_share_build(tmp_path, monkeypatch):
     vision.catalog(None, store, max_age=0)
     assert len(builds) == 2
     store.close()
+
+
+@needs_ffmpeg
+def test_people_groups_search_preview_and_render(tmp_path, monkeypatch):
+    from minidv_archiver import memories as mem
+    from minidv_archiver.engine import Engine
+    cfg, store, _, ids = _library(tmp_path)
+    svc = vision.VisionService(cfg, store, encoder=FakeEncoder())
+    engine = Engine(cfg, role="api")
+    with store._lock:
+        for pid in range(1, 6):
+            store._conn.execute("INSERT INTO face_persons (id, workspace, name) VALUES (?, ?, ?)",
+                                (pid, "other" if pid == 5 else "default", f"Person {pid}"))
+        for name, mid in ids.items():
+            detections = ({1: [1, 2, 3, 5, 6], 3: [1, 2, 3, 5, 6], 4: [12]} if name.endswith(".mp4")
+                          else {2: [0], 4: [0]} if "2005" in name else {1: [0], 2: [0]})
+            for pid, seconds in detections.items():
+                store._conn.execute("INSERT INTO face_tracks (person_id, workspace, tape_id, scene_id, "
+                                    "embedding, quality, times) VALUES (?, 'default', ?, ?, x'00', 1, ?)",
+                                    (pid, ml.MEDIA_TAPE, str(mid), json.dumps(seconds)))
+
+    opts = {"people_groups": [[1, 2], [3, 4]], "people_mode": "strict", "lang": "en"}
+    results = svc.search(opts)
+    assert (results["photos"], results["videos"]) == (1, 1)
+    assert results["results"][1]["moments"] == [[1, 4], [5, 7]]
+    assert svc.search(dict(opts, without=[4]))["total"] == 0
+    separate = {"people_groups": [[1], [4]]}
+    assert svc.search(separate)["total"] == 0
+    assert svc.search(dict(separate, people_mode="recording"))["videos"] == 1
+    assert svc.search(dict(opts, people_mode="moment"))["results"][1]["moments"] == [[0, 8]]
+    assert engine.preview_memory(1, opts)["pieces"] == 2
+    assert engine.preview_memory(1, dict(opts, date_to="2006"))["videos"] == 0
+    for invalid in ([[1], [5]], [[2]], [[1], []], [[1], [1]]):
+        with pytest.raises(ValueError):
+            engine.preview_memory(1, dict(opts, people_groups=invalid))
+
+    monkeypatch.setattr(mem, "W", 320)
+    monkeypatch.setattr(mem, "H", 180)
+    monkeypatch.setattr(mem, "_quiet_start", lambda *_: pytest.fail("strict clip shifted"))
+    film = engine.create_memory(1, opts)
+    engine._render_memory({"memory_id": film["id"]}, lambda _: None)
+    saved = engine.store.memory_get(film["id"])
+    assert saved["status"] == "READY"
+    clip = next(c for c in saved["plan"] if c["kind"] == "video")
+    assert (clip["start"], clip["strict_end"]) == (1, 4)
+    assert mem.fit_to_beats([clip], 2, 0, None)[0]["d"] == 3
