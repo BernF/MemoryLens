@@ -388,8 +388,9 @@ class Engine:
     def memories_of(self, person_id: int) -> list[dict]:
         return [self._memory_public(m) for m in self.store.memories_of(person_id)]
 
-    def create_memory(self, person_id: int, opts: dict) -> dict:
-        from . import memories as mem
+    def _film_options(self, person_id, opts):
+        from . import memories as mem, people_filter
+        groups, mode = people_filter.parse(opts)
         p = self.store.face_person(person_id)
         if not p:
             raise ValueError("nie ma takiej osoby")
@@ -401,7 +402,46 @@ class Engine:
         params = {"length": length, "sources": sources or ["dv", "video", "photo"], "music": music or None,
                   "date_from": _date_bound(opts.get("date_from")), "date_to": _date_bound(opts.get("date_to")),
                   "lang": "en" if opts.get("lang") == "en" else "pl", "seed": random.randrange(1 << 30)}
-        mid = self.store.memory_add(p["workspace"], person_id, p["name"] or "", params)
+        title = p["name"] or ""
+        if groups:
+            if person_id not in groups[0]:
+                raise ValueError("The profile owner must be in the first group")
+            names = {person_id: title or f"#{person_id}"}
+            for group in groups:
+                for pid in group:
+                    if pid == person_id:
+                        continue
+                    member = self.store.face_person(pid)
+                    if not member or member["workspace"] != p["workspace"] or not member["name"]:
+                        raise ValueError("Choose a named person in this workspace")
+                    names[pid] = member["name"]
+            params.update(people_groups=groups, people_mode=mode)
+            if len(names) > 1:
+                title = " & ".join(" / ".join(names[pid] for pid in group) for group in groups)
+        return p, params, title
+
+    def _film_candidates(self, person_id, params, *, preview=False):
+        from . import faces, memories as mem
+        groups = params.get("people_groups")
+        mode = params.get("people_mode")
+        if groups and not (groups == [[person_id]] and mode == "moment"):
+            person = mem.shared_appearances(self.store, groups, mode)
+        else:
+            person = faces.person_detail(self.store, person_id) or {}
+        return mem.candidates(self.config, self.store, person, mode=mode, preview=preview)
+
+    def preview_memory(self, person_id, opts):
+        from . import memories as mem, people_filter
+        _, params, _ = self._film_options(person_id, opts)
+        candidates = self._film_candidates(person_id, params, preview=True)
+        years = sorted({c["date"][:4] for c in candidates if c["date"]})
+        pool = mem.filtered(candidates, params["sources"], params["date_from"], params["date_to"])
+        scenes = {(c["tape_id"], c["scene_id"]): c["kind"] for c in pool}
+        return {**people_filter.counts(scenes.values()), "pieces": len(pool), "years": years}
+
+    def create_memory(self, person_id: int, opts: dict) -> dict:
+        p, params, title = self._film_options(person_id, opts)
+        mid = self.store.memory_add(p["workspace"], person_id, title, params)
         self._enqueue_memory(mid)
         return self._memory_public(self.store.memory_get(mid))
 
@@ -448,7 +488,6 @@ class Engine:
             self.proc_cv.notify_all()
 
     def _render_memory(self, build: dict, on_progress) -> None:
-        from . import faces
         from . import memories as mem
         mid = build["memory_id"]
         m = self.store.memory_get(mid)
@@ -472,12 +511,11 @@ class Engine:
                 music = (track, path)
             plan = m.get("plan")
             if not plan:
-                person = faces.person_detail(self.store, m["person_id"]) or {}
                 target = mem.LENGTHS[params.get("length", "medium")]
                 if music_s:
                     target = min(target, music_s - mem.END_S - 1)
                 others = [x["plan"] for x in self.store.memories_of(m["person_id"]) if x["id"] != mid and x["plan"]]
-                plan = mem.pick(mem.candidates(self.config, self.store, person), target, seed=params.get("seed", 0),
+                plan = mem.pick(self._film_candidates(m["person_id"], params), target, seed=params.get("seed", 0),
                                 avoid=mem.used_keys(others), date_from=params.get("date_from"),
                                 date_to=params.get("date_to"), sources=tuple(params.get("sources") or ()))
             items = mem.fit_to_beats(plan, period, offset, music_s)

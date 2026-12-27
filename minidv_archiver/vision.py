@@ -595,12 +595,15 @@ class VisionService:
 
     def search(self, p: dict) -> dict:
         """p: {workspace, q?, tags?, not_tags?, kinds?, date_from?, date_to?,
+        people_groups?: [[alternative ids], ...], people_mode?: recording | moment | strict,
         with?: [person ids, all of them], without?: [person ids], sort?: 'score' | 'date', limit?}"""
         import numpy as np
         ws = p.get("workspace") or "default"
         kinds = set(p.get("kinds") or KINDS)
         d0, d1 = p.get("date_from") or "", p.get("date_to") or ""
         want, avoid = set(p.get("tags") or []), set(p.get("not_tags") or [])
+        from . import people_filter
+        groups, mode = people_filter.parse(p)
         with_p, without_p = {int(x) for x in p.get("with") or []}, {int(x) for x in p.get("without") or []}
         q = (p.get("q") or "").strip()
         cat = catalog(self.config, self.store)
@@ -615,6 +618,8 @@ class VisionService:
                 return False
             here = people.get(key, {})
             if not with_p <= set(here) or without_p & set(here):
+                return False
+            if any(not any(pid in here for pid in group) for group in groups):
                 return False
             have = {r[0] for r in tags.get(key, [])}
             return want <= have and not (avoid & have)
@@ -634,7 +639,7 @@ class VisionService:
                     h["times"].append((float(ts[i, 0]), float(ts[i, 1]), float(sims[i])))
         else:
             for k, it in cat.items():
-                if (want or with_p or kinds != set(KINDS) or d0 or d1) and allowed(k, it):
+                if (want or groups or with_p or kinds != set(KINDS) or d0 or d1) and allowed(k, it):
                     hits[k] = {"score": 0.0, "times": []}
         step = self.config.vision_step
         out = []
@@ -650,6 +655,17 @@ class VisionService:
             else:
                 moments = [(0.0, min(it["duration"] or 0, 10.0), 0.0)]
             here = people.get(k, {})
+            if groups and it["kind"] != "photo":
+                spans = people_filter.spans(groups, mode, here)
+                if h["times"] or want:
+                    spans = [(max(a, x), min(b, y)) for a, b in spans for x, y, _ in moments
+                             if max(a, x) < min(b, y)]
+                pad = 1 if mode == "moment" else 0
+                end = it["duration"] or float("inf")
+                moments = _merge([(max(0, a - pad), min(end, b + pad), 0.0)
+                                  for a, b in spans if a < end], 0)
+                if not moments:
+                    continue
             out.append({"tape_id": k[0], "scene_id": k[1], "kind": it["kind"], "date": it["date"], "time": it["time"],
                         "label": it["label"], "name": it.get("name"), "scene_index": it.get("scene_index"),
                         "media_id": it.get("media_id"), "media_kind": it.get("media_kind"),
@@ -662,7 +678,8 @@ class VisionService:
         else:
             out.sort(key=lambda r: (r["date"] or "9999", r["time"] or "", r["tape_id"], r["scene_id"]))
         limit = int(p.get("limit") or 300)
-        return {"total": len(out), "results": out[:limit], "indexed": self.db.counts()}
+        return {"total": len(out), **people_filter.counts(r["kind"] for r in out),
+                "results": out[:limit], "indexed": self.db.counts()}
 
 
 def _merge(spans: list[tuple[float, float, float]], gap: float) -> list[tuple[float, float, float]]:
