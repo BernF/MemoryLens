@@ -418,6 +418,8 @@ class Engine:
             params.update(people_groups=groups, people_mode=mode)
             if len(names) > 1:
                 title = " & ".join(" / ".join(names[pid] for pid in group) for group in groups)
+        if "timing" in opts:
+            params["timing"] = mem.film_timing(opts["timing"], params.get("people_mode"))
         return p, params, title
 
     def _film_candidates(self, person_id, params, *, preview=False):
@@ -428,7 +430,7 @@ class Engine:
             person = mem.shared_appearances(self.store, groups, mode)
         else:
             person = faces.person_detail(self.store, person_id) or {}
-        return mem.candidates(self.config, self.store, person, mode=mode, preview=preview)
+        return mem.candidates(self.config, self.store, person, mode=mode, preview=preview, timing=params.get("timing"))
 
     def preview_memory(self, person_id, opts):
         from . import memories as mem, people_filter
@@ -439,9 +441,11 @@ class Engine:
         scenes = {(c["tape_id"], c["scene_id"]): c["kind"] for c in pool}
         result = {**people_filter.counts(scenes.values()), "pieces": len(pool), "years": years}
         seconds = mem.LENGTHS[params["length"]]
-        if seconds > mem.LENGTHS["long"]:
-            plan = mem.long_plan(pool, seconds, seed=0)
-            result.update(estimated_seconds=round(mem.total_length(plan)) if plan else 0, pieces=len(plan))
+        timing = params.get("timing")
+        if timing or seconds > mem.LENGTHS["long"]:
+            fade = timing["fade"] if timing else mem.XFADE
+            plan = mem.long_plan(pool, seconds, seed=0, period=None if timing else 1, timing=timing)
+            result.update(estimated_seconds=round(mem.total_length(plan, fade)) if plan else 0, pieces=len(plan))
         return result
 
     def create_memory(self, person_id: int, opts: dict) -> dict:
@@ -509,9 +513,13 @@ class Engine:
                     [t["id"] for t in mem.builtin_catalogue()]
                 music_id = rnd.choice(pool)
             music, period, offset, music_s = None, 1.0, 0.0, None
+            timing = params.get("timing")
+            if timing:
+                period = None
             if music_id:
                 track, path = mem.ensure_track(self.config, music_id)
-                period, offset = mem.beat_grid(path)
+                if not timing or timing["sync"]:
+                    period, offset = mem.beat_grid(path)
                 music_s = (mem._duration(path) or 0) - offset
                 music = (track, path)
             plan = m.get("plan")
@@ -523,15 +531,15 @@ class Engine:
                 candidates = self._film_candidates(m["person_id"], params)
                 sources = tuple(params.get("sources") or ())
                 start, end = params.get("date_from"), params.get("date_to")
-                if extended:
+                if extended or timing:
                     pool = mem.filtered(candidates, sources, start, end)
-                    plan = mem.long_plan(pool, target, seed=seed, period=period, avoid=avoid)
+                    plan = mem.long_plan(pool, target, seed=seed, period=period, avoid=avoid, timing=timing)
                 else:
                     if music_s:
                         target = min(target, music_s - mem.END_S - 1)
                     plan = mem.pick(candidates, target, seed=seed, avoid=avoid,
                                     date_from=start, date_to=end, sources=sources)
-            items = mem.fit_to_beats(plan, period, offset, None if extended else music_s)
+            items = mem.fit_to_beats(plan, period, offset, None if extended else music_s, timing=timing)
             if len(items) < 2:
                 raise RuntimeError("za mało nagrań i zdjęć z tą osobą w wybranym okresie")
             years = sorted({c["date"][:4] for c in items if c.get("date")})
@@ -544,7 +552,7 @@ class Engine:
                 on_progress(f)
                 self.store.memory_update(mid, progress=round(f, 3))
             dur = mem.render(self.config, items, out, title=m.get("title") or "", subtitle=subtitle, music=music,
-                             offset=offset, lang=params.get("lang", "pl"), progress=progress)
+                             offset=offset, lang=params.get("lang", "pl"), progress=progress, timing=timing)
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "2.2", "-i", str(out), "-frames:v", "1",
                             "-vf", "scale=640:-2", str(out.with_suffix(".jpg"))])     # cover: the title over the start
             old = m.get("path")
