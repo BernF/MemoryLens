@@ -122,3 +122,31 @@ def test_discovery_after_move(archive, monkeypatch):
     os.utime(dest / "one/year/image.jpg", (100, 100))
     with pytest.raises(ValueError, match="changed"):
         ml.scan(cfg, store)
+
+
+def test_relink(archive):
+    import shutil
+    from minidv_archiver.library_ids import migrate
+    from minidv_archiver.relink import preview, confirm
+    cfg, store, a, b = archive
+    ml.scan(cfg, store)
+    db = store._conn
+    migrate(db, [a, b])
+    dest = shutil.copytree(a, a.with_name("copy"))
+    key = db.execute("SELECT id FROM media_roots WHERE root=?", (str(a),)).fetchone()[0]
+    args = db, cfg.media_dirs, key, str(dest)
+    token = preview(*args)["confirmation"]
+    file = dest / "two/skip.jpg"
+    file.write_bytes(b"changed")
+    os.utime(file, (100, 100))
+    assert "confirmation" not in preview(*args)
+    with pytest.raises(ValueError):
+        confirm(*args, token)
+    file.unlink()
+    assert preview(*args)["problems"]
+    media(file)
+    store.save_library(str(a), 0, libs.defaults(a))
+    with pytest.raises(ValueError):
+        confirm(*args, token)
+    assert confirm(*args, preview(*args)["confirmation"])["checked"] == 3
+    assert db.execute("SELECT root FROM media_roots WHERE id=?", (key,)).fetchone()[0] == str(dest)
