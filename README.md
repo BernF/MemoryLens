@@ -211,6 +211,22 @@ involved.
   waits `MINIDV_VISION_INTERVAL` seconds (default 86400) between passes. Unreadable files
   are retried on the next pass. Keep `MINIDV_MEDIA_REMOVE_MISSING=0` for removable shares.
   For faster indexing adjust `MINIDV_VISION_CPUS` and `MINIDV_VISION_THREADS` together.
+- **Spoken words (optional).** Search approximate English phrases in imported library videos.
+  Select people to require faces within ten seconds of the phrase, choose strict overlap for
+  concurrent appearances, or allow faces anywhere in the video. A visible person may be a
+  listener. Visual prompts and tags filter the video as a whole. Click a transcript excerpt
+  to play it with a one-second lead-in. Recognition can produce false matches on quiet audio.
+- **Offline speech setup.** Put `model.bin`, `config.json`, `preprocessor_config.json`,
+  `tokenizer.json` and `vocabulary.json` from
+  [faster-whisper Large v3 Turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/tree/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf)
+  in `state/models/speech/` under the archive storage root. Mirror any read-only library
+  mounts and exclusions from the API under the speech service in your local override.
+  With the updated API running, use `docker compose --profile speech up -d --build --no-deps speech`.
+  The network-isolated CPU worker uses INT8 with VAD disabled, reads the library catalog,
+  and saves word timings and private transcripts in `state/speech.db`. Back it up like the
+  archive. Completed files survive stops and restarts. Use `docker compose stop speech` to
+  pause indexing. The default limits are one CPU and 3 GB (`MINIDV_SPEECH_CPUS`,
+  `MINIDV_SPEECH_MEM`). Existing results remain searchable while the worker is stopped.
 - **Archive tags.** Tag-specific thresholds in `vision_vocab.py` adjust the global defaults for
   subjects such as pets and sports. Screenshots and documents are searchable tags. They do not
   automatically exclude an item from films.
