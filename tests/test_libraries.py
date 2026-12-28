@@ -96,3 +96,29 @@ def test_targeted_scan_keeps_deadline(archive, monkeypatch):
     app._media_pass(only=str(a))
     assert len(store.media_paths()) == 3
     assert store.get_meta("media_scanned_at") == "previous"
+
+
+def test_discovery_after_move(archive, monkeypatch):
+    from dataclasses import replace
+    from minidv_archiver.library_ids import migrate
+    cfg, store, a, b = archive
+    store.save_library(str(a), 0, dict(libs.defaults(a), exclude=["two"]))
+    assert ml.scan(cfg, store)["added"] == 3
+    ids = {r["id"] for r in store.media_paths()}
+    migrate(store._conn, [a, b])
+    dest = a.rename(a.with_name("moved"))
+    store._conn.execute("UPDATE media_roots SET root=? WHERE root=?", (str(dest), str(a)))
+    store.close()
+    cfg = replace(cfg, media_dirs=f"{dest},{b}")
+    monkeypatch.setenv("MINIDV_MEDIA_DIRS", cfg.media_dirs)
+    store = JobStore(cfg.state / "jobs.db")
+    assert ml.scan(cfg, store) == dict(added=0, seen=3, removed=[])
+    assert ids == {r["id"] for r in store.media_paths()}
+    assert libs.describe(cfg, store)["items"][0]["rule"]["exclude"] == ["two"]
+    store.save_library(str(dest), 1, libs.defaults(dest))
+    assert ml.scan(cfg, store)["added"] == 1
+    assert all(str(a) not in r["path"] for r in store.media_paths())
+    (dest / "one/year/image.jpg").write_bytes(b"replacement")
+    os.utime(dest / "one/year/image.jpg", (100, 100))
+    with pytest.raises(ValueError, match="changed"):
+        ml.scan(cfg, store)

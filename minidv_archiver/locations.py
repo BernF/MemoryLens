@@ -58,3 +58,11 @@ class Locations:
                         row["_signature_path"] = row["path"]
                     row["path"] = root + "/" + rel
             yield row
+
+    def identify(self, path):
+        for root, (key, old) in self.legacy.items():
+            if path.startswith(root + "/"):
+                relative = path[len(root) + 1:]
+                if all(p not in ("", ".", "..") for p in relative.split("/")):
+                    return key, relative, old + "/" + relative
+        raise ValueError("File is outside the configured libraries.")

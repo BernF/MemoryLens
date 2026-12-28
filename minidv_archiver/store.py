@@ -582,6 +582,8 @@ class JobStore:
             current = state(self)
             if current["revision"] != revision:
                 raise RuntimeError("Library settings changed. Reload before saving.")
+            if self.locations.current:
+                root = self.locations.legacy[root][1]
             current["rules"][root] = rule
             current["revision"] += 1
             self.set_meta("libraries_v1", json.dumps(current))
@@ -1186,10 +1188,18 @@ class JobStore:
         """Register a file; a new or changed one (size/mtime) goes back to 'new'.
         True when it needs (re)processing."""
         with self._lock, self._immediate():
-            r = self._conn.execute("SELECT id, size, mtime FROM media WHERE path=?", (path,)).fetchone()
+            if self.locations.current:
+                key, relative, path = self.locations.identify(path)
+                r = self._conn.execute("""SELECT m.id,m.size,m.mtime FROM media_locations l
+                    JOIN media m ON m.id=l.media_id WHERE l.library_id=? AND l.relative_path=?""",
+                                       (key, relative)).fetchone()
+            else:
+                r = self._conn.execute("SELECT id, size, mtime FROM media WHERE path=?", (path,)).fetchone()
             if r and r[1] == size and abs((r[2] or 0) - mtime) < 1:
                 return False
             if r:
+                if self.locations.current:
+                    raise ValueError(f"Original {r[0]} changed. Review before replacing indexed media.")
                 # changed file: its old clips (if it was split) are stale
                 self._orphans += [tuple(c) for c in self._conn.execute(
                     "SELECT id, path FROM media WHERE parent_id=?", (r[0],))]
