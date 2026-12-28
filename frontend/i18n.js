@@ -2,6 +2,15 @@
 // localStorage; switching reloads the page (simpler than re-rendering every cache).
 (function () {
   const EN = {
+    'sec.films': 'Films',
+    'film.customTitle': 'Film title',
+    'film.autoTitle': 'Use selected names',
+    'film.duplicate': 'Duplicate settings',
+    'film.choose': 'Choose at least one person to start a film.',
+    'film.first': 'Make your first film by choosing people from your library.',
+    'film.settings': 'Settings',
+    'film.track': 'Selected track',
+
     'app.name': 'MiniDV Archiver',
     'sec.details': 'Details',
     'd.back': 'Back',
@@ -339,6 +348,15 @@
   };
 
   const PL = {
+    'sec.films': 'Filmy',
+    'film.customTitle': 'Tytuł filmu',
+    'film.autoTitle': 'Użyj wybranych imion',
+    'film.duplicate': 'Kopiuj ustawienia',
+    'film.choose': 'Wybierz przynajmniej jedną osobę.',
+    'film.first': 'Wybierz osoby z biblioteki i zmontuj pierwszy film.',
+    'film.settings': 'Ustawienia',
+    'film.track': 'Wybrany utwór',
+
     'sec.details': 'Szczegóły',
     'd.back': 'Wstecz',
     'd.named': 'Nazwane osoby',

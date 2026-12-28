@@ -300,10 +300,23 @@ def test_people_groups_search_preview_and_render(tmp_path, monkeypatch):
     monkeypatch.setattr(mem, "W", 320)
     monkeypatch.setattr(mem, "H", 180)
     monkeypatch.setattr(mem, "_quiet_start", lambda *_: pytest.fail("strict clip shifted"))
-    film = engine.create_memory(1, opts)
+    assert engine._film_options(1, dict(opts, title="  "))[2] == "Person 1 / Person 2 & Person 3 / Person 4"
+    for bad in (True, "a" * 121, "one\ntwo"):
+        with pytest.raises(ValueError):
+            engine.create_memory(1, dict(opts, title=bad))
+    film = engine.create_memory(1, dict(opts, title="  Summer days  "))
+    assert film["title"] == film["params"]["custom_title"] == "Summer days"
     engine._render_memory({"memory_id": film["id"]}, lambda _: None)
     saved = engine.store.memory_get(film["id"])
     assert saved["status"] == "READY"
+    copy = engine.create_memory(1, opts)
+    engine.store.memory_add("other", 5, "Private", {})
+    gallery = engine.film_gallery("default")
+    assert [f["id"] for f in gallery] == [copy["id"], film["id"]]
+    assert gallery[1]["pieces"] == len(saved["plan"])
+    assert gallery[1]["title"] == "Summer days"
+    assert not {"plan", "path"} & gallery[1].keys()
+    assert "seed" not in gallery[1]["params"]
     clip = next(c for c in saved["plan"] if c["kind"] == "video")
     assert (clip["start"], clip["strict_end"]) == (1, 4)
     assert mem.fit_to_beats([clip], 2, 0, None)[0]["d"] == 3
