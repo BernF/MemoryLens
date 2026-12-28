@@ -115,3 +115,52 @@ def test_archive_ui_flag(tmp_path, monkeypatch):
         srv.Handler.do_GET(request)
         assert headers["Cache-Control"] == "no-store"
         assert request.wfile.getvalue().decode() == f"window.archiveOnly = {str(enabled).lower()};"
+
+
+def _range_request(srv, output):
+    handler = object.__new__(srv.Handler)
+    handler.path = "/api/tapes/TAPE-0001/files/0001_x.mp4"
+    handler.headers = {"Range": "bytes=1-2"}
+    handler.command = "GET"
+    handler.request_version = "HTTP/1.1"
+    handler.close_connection = False
+    handler.wfile = output
+    handler.responses_sent = []
+    handler.log_request = lambda status, *args: handler.responses_sent.append(status)
+    return handler
+
+
+def test_cancelled_video_range_does_not_send_second_response(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    srv = _server(tmp_path, monkeypatch)
+    for writes in ([BrokenPipeError()], [None, ConnectionResetError()], [None, ConnectionAbortedError()]):
+        output = Mock()
+        output.write.side_effect = [*writes, None, None]
+        handler = _range_request(srv, output)
+        handler.do_GET()
+        assert handler.responses_sent == [206]
+        assert handler.close_connection
+        assert output.write.call_count == len(writes)
+
+
+def test_video_range_response(tmp_path, monkeypatch):
+    from io import BytesIO
+    handler = _range_request(_server(tmp_path, monkeypatch), BytesIO())
+    handler.do_GET()
+    assert handler.responses_sent == [206]
+    headers, body = handler.wfile.getvalue().split(b"\r\n\r\n")
+    assert b"Content-Range: bytes 1-2/3" in headers and body == b"p4"
+
+
+def test_source_disconnect_is_not_a_cancelled_seek(tmp_path, monkeypatch):
+    from io import BytesIO
+    from unittest.mock import MagicMock
+    import pytest
+
+    handler = _range_request(_server(tmp_path, monkeypatch), BytesIO())
+    source = MagicMock()
+    source.name = "movie.mp4"
+    source.stat.return_value.st_size = 3
+    source.open.return_value.__enter__.return_value.read.side_effect = ConnectionResetError("source")
+    with pytest.raises(ConnectionResetError, match="source"):
+        handler.send_file(source)
