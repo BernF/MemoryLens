@@ -150,3 +150,23 @@ def test_relink(archive):
         confirm(*args, token)
     assert confirm(*args, preview(*args)["confirmation"])["checked"] == 3
     assert db.execute("SELECT root FROM media_roots WHERE id=?", (key,)).fetchone()[0] == str(dest)
+
+
+def test_partial_share_blocks_writes_until_reconnected(archive, monkeypatch):
+    from minidv_archiver.library_ids import migrate
+    cfg, store, a, b = archive
+    ml.scan(cfg, store)
+    migrate(store._conn, [a, b])
+    store.close()
+    monkeypatch.setenv("MINIDV_MEDIA_DIRS", cfg.media_dirs)
+    store = JobStore(cfg.state / "jobs.db")
+    before = store.media_paths()
+    media(a / "new.jpg")
+    (b / "image.jpg").unlink()
+    media(b / "other.jpg")
+    with pytest.raises(OSError, match="incomplete"):
+        ml.scan(cfg, store)
+    assert before == store.media_paths()
+    media(b / "image.jpg")
+    assert ml.scan(cfg, store) == dict(added=2, seen=6, removed=[])
+    assert ml.scan(cfg, store)["added"] == 0

@@ -298,7 +298,7 @@ class Engine:
         from . import media_library as ml
         config = settings.effective(self.config, self.store)
         busy = lambda: bool(self.store.capture_job() or self.store.processing_job())  # noqa: E731
-        resume = first_pass and bool(self.store.media_pending(limit=1))
+        resume = first_pass and not self.store.locations.current and bool(self.store.media_pending(limit=1))
         if not resume:
             if only:
                 self._media_report("scan", 0, 0, only)
