@@ -154,6 +154,8 @@ class Config:
     # unless MINIDV_VISION_MODELS says otherwise.
     vision_url: str = os.getenv("MINIDV_VISION_URL", "")
     vision_port: int = int(os.getenv("MINIDV_VISION_PORT", "8091"))
+    vision_auto: bool = os.getenv("MINIDV_VISION_AUTO", "1").lower() in ("1", "true", "yes", "on")
+    vision_interval: int = max(60, int(os.getenv("MINIDV_VISION_INTERVAL", "86400")))
     vision_threads: int = int(os.getenv("MINIDV_VISION_THREADS", "2"))
     vision_models: str = os.getenv("MINIDV_VISION_MODELS", "")
     # one frame looked at every this many seconds; analysed only when the picture

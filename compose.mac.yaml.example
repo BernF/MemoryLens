@@ -29,7 +29,7 @@ x-library:
 x-library-env: &library-env
   MINIDV_STORAGE: /srv/minidv
   MINIDV_MEDIA_DIRS: /videos,/photos
-  MINIDV_VISION_URL: ""
+  MINIDV_VISION_URL: "${LIBRARY_VISION_URL:-}"
 
 services:
   api:
@@ -44,5 +44,9 @@ services:
     profiles: [firewire]
   vision:
     profiles: [vision]
+    volumes: !override [*archive, *photos, *videos]
+    environment:
+      <<: *library-env
+      MINIDV_VISION_AUTO: "${LIBRARY_VISION_AUTO:-0}"
   ui-proxy:
     profiles: [proxy]
