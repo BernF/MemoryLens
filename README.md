@@ -194,8 +194,8 @@ involved.
 ### 🔍 Search what's in the footage
 
 - **Describe it, or pick it.** *"a pond"*, *"an old CRT monitor and cables"*, *"children sledging"*, *"Italy"*,
-  in English or Polish. Or tick tags (113, grouped: events, places, at home, things, vehicles, animals,
-  countries & landmarks) — a click means *must have*, another *must not have*.
+  in English or Polish. Or choose from 173 tags grouped by subject, including family events,
+  pets, sports, equestrian activities, travel and seasons — a click means *must have*, another *must not have*.
 - **Narrow it down**: MiniDV / VHS-DVD / videos / photos, a period, people who must all be there, people who
   mustn't.
 - **Results are moments**, not just files: *▶ 0:42–1:10* plays from there; ＋ puts it in the basket.
@@ -211,6 +211,12 @@ involved.
   waits `MINIDV_VISION_INTERVAL` seconds (default 86400) between passes. Unreadable files
   are retried on the next pass. Keep `MINIDV_MEDIA_REMOVE_MISSING=0` for removable shares.
   For faster indexing adjust `MINIDV_VISION_CPUS` and `MINIDV_VISION_THREADS` together.
+- **Archive tags.** Tag-specific thresholds in `vision_vocab.py` adjust the global defaults for
+  subjects such as pets and sports. Screenshots and documents are searchable tags. They do not
+  automatically exclude an item from films.
+- **Decoding warnings.** Search reports the number of videos or scenes where FFmpeg emitted errors
+  but returned usable frames. Some moments may be missing. A clean replacement clears its warning
+  after reindexing. The vision database records affected IDs in `decode_warnings`.
 - **Stage 2 ("distillate").** After every round the tags are re-decided with context, from the stored vectors
   in batches. A frame keeps a tag only if it beats what that tag is mistaken for
   (sunlit sand or a white wall for snow, a blurry lawn for rain, plus blurry / overexposed / dark pictures in
@@ -391,8 +397,8 @@ with defaults. The ones you're most likely to touch:
 | `MINIDV_VISION_CPUS` / `MINIDV_VISION_MEM` | `1.5` / `6g` | how much of the machine the *Search* analysis may take at most |
 | `MINIDV_VISION_THREADS` | `2` | onnx threads per frame inside that cap |
 | `MINIDV_VISION_STEP` / `MINIDV_VISION_MAX_GAP` | `2` / `10` | seconds between frames looked at / analysed at least this often even if the picture doesn't change |
-| `MINIDV_VISION_TAG` | `0.105` | how similar a frame must be to a tag's description to get it |
-| `MINIDV_VISION_TAG_STRONG` / `MINIDV_VISION_TAG_MARGIN` / `MINIDV_VISION_EVENT_SUPPORT` | `0.125` / `0.005` / `2` | stage 2: a hit this strong stands alone / how much it must beat its rivals by / how many frames of the same event must agree with a weaker one |
+| `MINIDV_VISION_TAG` | `0.100` | how similar a frame must be to a tag's description to get it |
+| `MINIDV_VISION_TAG_STRONG` / `MINIDV_VISION_TAG_MARGIN` / `MINIDV_VISION_EVENT_SUPPORT` | `0.110` / `0.005` / `2` | stage 2: a hit this strong stands alone / how much it must beat its rivals by / how many frames of the same event must agree with a weaker one |
 | `MINIDV_VIDEO_CRF` / `MINIDV_VIDEO_PRESET` / `MINIDV_VIDEO_PRESET_HD` | `17` / `slow` / `medium` | MP4 copies of camera, phone and DVD videos (the older names `MINIDV_DVD_CRF` / `_PRESET` still work). Existing copies are re-made only on request: `POST /api/media/<id>/reencode` for one, `POST /api/media/reencode-all` for all (parts and face times are kept) |
 | `MINIDV_INDEX_INTERVAL` | `300` | seconds between background refreshes of the tape/scene index |
 | `MINIDV_BIND` / `MINIDV_PORT` | `0.0.0.0` / `8080` | api HTTP listener (inside its container) |
