@@ -568,6 +568,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _end_file_headers(self) -> bool:
+        """A browser can abandon a range before we even flush the headers."""
+        try:
+            self.end_headers()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+            return False
+        return True
+
     def send_file(self, target: Path, inline: bool = True, filename: str | None = None, *, face=False):
         """Serve a file with single-range support so proxy MP4s scrub in <video>."""
         stat = target.stat()
@@ -585,7 +594,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
                 self.send_header("Content-Range", f"bytes */{size}")
-                self.end_headers()
+                self._end_file_headers()
                 return
             status = HTTPStatus.PARTIAL_CONTENT
         length = end - start + 1
@@ -599,7 +608,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "private, max-age=300")
             self.send_header("ETag", etag)
             if status == HTTPStatus.NOT_MODIFIED:
-                self.end_headers()
+                self._end_file_headers()
                 return
         self.send_header("Content-Type", content_type(target.name))
         self.send_header("Content-Length", str(length))
@@ -610,8 +619,7 @@ class Handler(BaseHTTPRequestHandler):
                          f"filename*=UTF-8''{quote(name)}")
         if status == HTTPStatus.PARTIAL_CONTENT:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.end_headers()
-        if self.command == "HEAD":
+        if not self._end_file_headers() or self.command == "HEAD":
             return
         with target.open("rb") as handle:
             handle.seek(start)
@@ -620,7 +628,13 @@ class Handler(BaseHTTPRequestHandler):
                 chunk = handle.read(min(262144, remaining))
                 if not chunk:
                     break
-                self.wfile.write(chunk)
+                # A seek can cancel the previous range. Keep source reads outside
+                # this handler so a disconnected NAS still surfaces as an error.
+                try:
+                    self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    self.close_connection = True
+                    return
                 remaining -= len(chunk)
 
     def _client_gone(self) -> bool:
