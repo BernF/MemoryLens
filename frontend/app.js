@@ -1017,9 +1017,65 @@ $('#dupView').addEventListener('click', async e => {
 // ============ people: faces found in the footage, named like iPhone Photos ============
 // Scoped to the current workspace (the server never matches faces across workspaces).
 let people = { list: null, showAll: false, person: null, merging: false, scan: null, selecting: false, sel: new Set() };
+// Keep the browser's request queue small even on profiles with thousands of faces.
+const pendingFaces = new Set();
+const faceLimit = 4;
+let activeFaces = 0;
+function loadFaces() {
+  while (activeFaces < faceLimit && pendingFaces.size) {
+    const img = pendingFaces.values().next().value;
+    pendingFaces.delete(img);
+    if (!img.isConnected || img.hasAttribute('src')) continue;
+    activeFaces++;
+    faceViewport.unobserve(img);
+    img.onload = img.onerror = event => {
+      img.onload = img.onerror = null;
+      activeFaces--;
+      if (event.type === 'error' && img.isConnected && img.retries < 2) {
+        img.removeAttribute('src');
+        // Recheck visibility after backing off. Scrolled-away faces can wait.
+        setTimeout(() => {
+          if (img.isConnected) faceViewport.observe(img);
+        }, 300 * 3 ** img.retries++);
+      }
+      loadFaces();
+    };
+    img.src = img.dataset.faceSrc;
+  }
+}
+const faceViewport = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (isIntersecting && target.isConnected) pendingFaces.add(target);
+    else pendingFaces.delete(target);
+  }
+  loadFaces();
+}, { rootMargin: '400px 0px' });
+
+customElements.define('face-thumbnail', class extends HTMLElement {
+  connectedCallback() {
+    const img = this.firstElementChild;
+    if (!img.hasAttribute('src')) {
+      img.retries = 0;
+      faceViewport.observe(img);
+    }
+  }
+  disconnectedCallback() {
+    const img = this.firstElementChild;
+    faceViewport.unobserve(img);
+    pendingFaces.delete(img);
+    // A removed image may never fire load or error. Release its slot immediately.
+    if (img.onload) {
+      img.onload = img.onerror = null;
+      img.removeAttribute('src');
+      activeFaces--;
+      loadFaces();
+    }
+  }
+});
+
 const faceThumb = id => id ? `/api/faces/thumb/${id}.jpg` : '';
 const avatar = (id, cls) => id
-  ? `<img loading="lazy" src="${faceThumb(id)}" alt="" class="${cls} rounded-full bg-gray-100 object-cover dark:bg-gray-800">`
+  ? `<face-thumbnail style="display:contents"><img data-face-src="${faceThumb(id)}" alt="" class="${cls} rounded-full bg-gray-100 object-cover dark:bg-gray-800"></face-thumbnail>`
   : `<div class="${cls} grid place-items-center rounded-full bg-gray-100 text-gray-300 dark:bg-gray-800">?</div>`;
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const nRec = n => window.i18n.lang === 'pl'
