@@ -1,3 +1,12 @@
+const archiveOnly = !!window.archiveOnly;
+const homeSection = archiveOnly ? 'szukaj' : 'pulpit';
+if (archiveOnly) {
+  const nav = document.querySelector('nav ul');
+  for (const section of ['szukaj', 'timeline', 'osoby', 'media', 'zadania', 'logi', 'info']) {
+    nav.append(document.querySelector('a[href="#' + section + '"]').closest('li'));
+  }
+}
+
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const scroller = document.querySelector('.overflow-y-auto');   // the scrolling content column
@@ -221,7 +230,7 @@ function renderMediaModal(m) {
   }
   $('#scModalTitle').innerHTML = `<div class="truncate">${esc(m.name)}</div>
     <div class="mt-0.5 truncate text-theme-xs font-normal text-gray-500 dark:text-gray-400">
-      ${m.date ? m.date + (m.time ? ' ' + m.time.slice(0, 5) : '') + (m.date_source === 'file' ? ' ' + L('media.fileDate') : m.date_source === 'neighbors' ? ' ' + L('media.neighborDate') : '') : L('tl.noDate') + (m.date_source === 'scan' ? ' ' + L('media.scanNoDate') : '')}${m.camera ? ' · ' + esc(m.camera) : ''} · ${esc(m.album || '')}
+      ${m.date ? m.date + (m.time ? ' ' + m.time.slice(0, 5) : '') + (m.date_source === 'file' ? ' ' + L('media.fileDate') : m.date_source === 'neighbors' ? ' ' + L('media.neighborDate') : '') : L('tl.noDate') + (m.date_source === 'scan' ? ' ' + L('media.scanNoDate') : '')}${!archiveOnly && m.camera ? ' · ' + esc(m.camera) : ''} · ${esc(m.album || '')}
       ${m.kind === 'video' && !m.playable ? ' · ' + L('media.notReady') : ''}
     </div>`;
   $('#scModalActions').innerHTML = `
@@ -703,18 +712,23 @@ const tlSelected = new Map();
 const tlKey = (t, s) => t + '|' + s;
 
 // which sources the timeline shows: MiniDV scenes, camera/phone videos, photos (any mix)
-const TL_SOURCES = ['dv', 'video', 'photo'];
+const mediaSources = archiveOnly ? ['video', 'photo'] : ['dv', 'video', 'photo'];
+const tlSourceKey = archiveOnly ? 'archiveSources' : 'tlSources';
 let tlSources = (() => {
-  try { const v = JSON.parse(localStorage.getItem('tlSources')); if (Array.isArray(v) && v.length) return v.filter(x => TL_SOURCES.includes(x)); } catch (_) {}
-  return [...TL_SOURCES];
+  try {
+    const saved = JSON.parse(localStorage.getItem(tlSourceKey));
+    const valid = mediaSources.filter(x => Array.isArray(saved) && saved.includes(x));
+    if (valid.length) return valid;
+  } catch (_) {}
+  return [...mediaSources];
 })();
 const tlQS = () => {
   const q = wsQS();
-  return tlSources.length === TL_SOURCES.length ? q : (q ? q + '&' : '?') + 'sources=' + tlSources.join(',');
+  return !archiveOnly && tlSources.length === mediaSources.length ? q : (q ? q + '&' : '?') + 'sources=' + tlSources.join(',');
 };
 function syncTlSources() {
   $$('#tlSourcesMenu [data-src]').forEach(cb => { cb.checked = tlSources.includes(cb.dataset.src); });
-  $('#tlSourcesLabel').textContent = tlSources.length === TL_SOURCES.length ? L('tl.src.all')
+  $('#tlSourcesLabel').textContent = tlSources.length === mediaSources.length ? L('tl.src.all')
     : tlSources.map(s => L('tl.src.' + s)).join(', ');
 }
 syncTlSources();
@@ -724,7 +738,7 @@ $('#tlSourcesMenu').addEventListener('change', e => {
   const picked = $$('#tlSourcesMenu [data-src]').filter(cb => cb.checked).map(cb => cb.dataset.src);
   if (!picked.length) { e.target.checked = true; return; }          // at least one source
   tlSources = picked;
-  try { localStorage.setItem('tlSources', JSON.stringify(tlSources)); } catch (_) {}
+  try { localStorage.setItem(tlSourceKey, JSON.stringify(tlSources)); } catch (_) {}
   syncTlSources();
   tl.data = null;
   if (tl.month) renderTimeline(); else loadTimeline(true);
@@ -755,7 +769,7 @@ async function renderTimeline() {
         <div class="mt-2 px-0.5"><div class="text-lg font-bold text-gray-800 group-hover:text-brand-500 dark:text-white/90">${y.year}</div>
         <div class="text-theme-xs text-gray-500 dark:text-gray-400">${nScen(y.count)}</div></div>
       </button>`).join('') || `<p class="col-span-full text-theme-sm text-gray-400">${L('tl.noDated')}</p>`)
-      + ((tl.data && tl.data.undated) ? `<button data-go="#kasety" class="${TLTILE}">
+      + ((tl.data && tl.data.undated) ? `<button data-go="${archiveOnly ? '#media' : '#kasety'}" class="${TLTILE}">
         <div class="grid aspect-square place-items-center rounded-xl bg-gray-100 text-4xl text-gray-300 dark:bg-white/[0.04]">?</div>
         <div class="mt-2 px-0.5"><div class="font-semibold text-gray-800 group-hover:text-brand-500 dark:text-white/90">${L('tl.noDate')}</div>
         <div class="text-theme-xs text-gray-500 dark:text-gray-400">${L('tl.noDateSub', { n: nScen(tl.data.undated) })}</div></div></button>` : '');
@@ -792,14 +806,14 @@ function renderTlScenes() {
     : (scenesCache[s.tape_id] || []).find(x => x.scene_id === s.scene_id) })).filter(x => x.full);
   tlGridItems = withFull.map(({ s, full }) => ({ tapeId: s.tape_id, s: full }));
   view.innerHTML = `
-    ${repairOptsHTML()}
+    ${archiveOnly ? '' : repairOptsHTML()}
     <div class="mt-3 flex items-center justify-end">${viewToggleHTML()}</div>` +
     (sceneView === 'grid'
       ? sceneGridHTML(tlGridItems)
       : `<div id="tlSelBar" class="mb-4 hidden flex-wrap items-center gap-3 rounded-xl border border-brand-500/40 bg-brand-50/60 p-3 dark:bg-brand-500/[0.08]">
           <span class="text-sm">${L('sel.count')} <b id="tlSelCount">0</b></span>
           <button id="tlBuild" class="${BTN_PRIMARY}">${L('tl.build')}</button>
-          <button id="tlBuildRepair" class="${BTN}">${L('tl.buildRepair')}</button>
+          <button id="tlBuildRepair" class="capture-only ${BTN}">${L('tl.buildRepair')}</button>
           <button id="tlArchive" class="${BTN}">${L('sel.archive')}</button>
           <button id="tlSelClear" class="${BTN}">${L('sel.clear')}</button>
           <span class="basis-full text-theme-xs text-gray-500 dark:text-gray-400 sm:basis-auto">${L('tl.buildHint')}</span>
@@ -1078,7 +1092,7 @@ const avatar = (id, cls) => id
   ? `<face-thumbnail style="display:contents"><img data-face-src="${faceThumb(id)}" alt="" class="${cls} rounded-full bg-gray-100 object-cover dark:bg-gray-800"></face-thumbnail>`
   : `<div class="${cls} grid place-items-center rounded-full bg-gray-100 text-gray-300 dark:bg-gray-800">?</div>`;
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const nRec = n => window.i18n.lang === 'pl'
+const nRec = n => archiveOnly ? L(n === 1 ? 'archive.one' : 'archive.many', { n }) : window.i18n.lang === 'pl'
   ? `${n} ${n === 1 ? 'nagranie' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'nagrania' : 'nagrań')}`
   : `${n} ${n === 1 ? 'recording' : 'recordings'}`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1401,7 +1415,7 @@ function renderPerson() {
 // the music's beat, adds dates, a title and the music's credits; each new film
 // is a different pick. Here: the options, the music picker, the list of films.
 const films = { pid: null, list: [], open: false, changing: null, music: null, mood: 'sentimental',
-  pick: 'auto:sentimental', results: null, opts: { length: 'medium', sources: ['dv', 'video', 'photo'], from: '', to: '' } };
+  pick: 'auto:sentimental', results: null, opts: { length: 'medium', sources: [...mediaSources], from: '', to: '' } };
 let filmPoll = 0, filmAudio = null;
 async function loadFilms() {
   const pid = films.pid;
@@ -1496,7 +1510,7 @@ function renderFilms() {
             –
             <select id="filmTo" class="h-8 rounded-lg border border-gray-300 bg-white px-2 text-gray-700 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"><option value="">${L('film.toEnd')}</option>${years.map(y => `<option ${o.to === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
           <div><div class="mb-1 font-semibold text-gray-700 dark:text-gray-200">${L('film.sources')}</div>
-            ${['dv', 'video', 'photo'].map(sx => `<label class="mr-3 inline-flex items-center gap-1.5"><input type="checkbox" data-film-src="${sx}" ${o.sources.includes(sx) ? 'checked' : ''}> ${L('film.src.' + sx)}</label>`).join('')}</div>
+            ${mediaSources.map(sx => `<label class="mr-3 inline-flex items-center gap-1.5"><input type="checkbox" data-film-src="${sx}" ${o.sources.includes(sx) ? 'checked' : ''}> ${L('film.src.' + sx)}</label>`).join('')}</div>
           ${groupEditor(films)}
           ${timingEditor()}
           <p id="filmCount" role="status" class="font-semibold text-brand-500"></p>
@@ -2024,6 +2038,8 @@ function jobBadge(j, queue) {
 const buildMode = m => L('build.mode.' + m) || m.toUpperCase();
 const buildSt = st => L('build.st.' + st) || st;
 const buildLabel = b => {
+  if (archiveOnly && b.mode === 'memory') return esc(b.title || L('build.mode.memory'));
+  if (archiveOnly && b.tape_id === '_playlist') return L('sec.timeline');
   const t = b.token || '';
   if (b.mode === 'faces') return L('build.facesLabel');
   if (b.mode === 'media') return L('build.mediaLabel');
@@ -2152,6 +2168,9 @@ function renderLogs(s) {
   const key = pick.value;
   const job = key === '__capture__' ? s.capture : jobs.find(j => j.tape_id === key);
   const txt = (job && job.logs) || (s.capture ? s.capture.logs : '') || '—';
+  updateLogView(txt);
+}
+function updateLogView(txt) {
   const view = $('#logView');
   if (view.textContent !== txt) {
     const nearBottom = view.scrollHeight - view.scrollTop - view.clientHeight < 40;
@@ -2198,8 +2217,42 @@ function renderSysload(sys) {
 }
 
 // ============ main refresh loop ============
+function updateFaceProgress(s) {
+  if (currentRoute().section === 'osoby') {
+    const fb = (s.compress || []).find(b => b.mode === 'faces');
+    const fsig = fb ? [fb.status, fb.progress, fb.detail].join('|') : '';
+    if (fsig !== refresh._faceSig) {
+      const ended = refresh._faceSig && fb && !(fb.status === 'QUEUED' || fb.status === 'RUNNING');
+      refresh._faceSig = fsig;
+      if (people.scan) { people.scan.scan = fb || null; renderFaceBar(); }
+      if (ended) loadPeople(true);
+    }
+  }
+}
+
+async function refreshArchive() {
+  const [s, disk] = await Promise.all([api('/api/archive/status'), api('/api/storage')]);
+  lastBuilds = s.compress;
+  const busy = lastBuilds.filter(b => ['QUEUED', 'RUNNING'].includes(b.status));
+  $('#navJobs').textContent = busy.length || '';
+  $('#navJobs').hidden = !busy.length;
+  $('#diskPill').textContent = L('disk.free', { x: gib(disk.free) });
+  if (!$('#workspacePick').options.length) loadWorkspaces();
+  if (srch.exportTok && currentRoute().section === 'szukaj') renderBasket();
+  if (currentRoute().section === 'media') loadMedia(false);
+  renderJobs([], [], lastBuilds);
+  updateFaceProgress(s);
+  // The standard log picker lists capture sessions. Show archive task activity instead.
+  $('#logPick').hidden = true;
+  const lines = [...lastBuilds].reverse().map(b =>
+    [fmtStamp(b.updated_at), buildMode(b.mode), buildSt(b.status), b.title, b.detail, b.error].filter(Boolean).join(' · '));
+  updateLogView(lines.join('\n') || L('logs.none'));
+  api('/api/sysload').then(renderSysload).catch(() => {});
+}
+
 async function refresh() {
   try {
+    if (archiveOnly) return await refreshArchive();
     const [s, d, t] = await Promise.all([api('/api/status'), api('/api/storage'), api(`/api/tapes${wsQS()}`)]);
     window.__tapes = t;
     lastBuilds = s.compress || [];
@@ -2276,19 +2329,11 @@ async function refresh() {
       if (!busy && refresh._reprobeWasBusy) loadDuplicates(true);   // auto-refresh once the scans finish
       refresh._reprobeWasBusy = busy;
     }
-    if (currentRoute().section === 'osoby') {
-      const fb = (s.compress || []).find(b => b.mode === 'faces');
-      const fsig = fb ? [fb.status, fb.progress, fb.detail].join('|') : '';
-      if (fsig !== refresh._faceSig) {
-        const ended = refresh._faceSig && fb && !(fb.status === 'QUEUED' || fb.status === 'RUNNING');
-        refresh._faceSig = fsig;
-        if (people.scan) { people.scan.scan = fb || null; renderFaceBar(); }
-        if (ended) loadPeople(true);
-      }
-    }
+    updateFaceProgress(s);
     renderTapeGrid(t);
     renderLogs(s);
   } catch (e) {
+    if (archiveOnly) { $('#diskPill').textContent = L('apiError'); return; }
     $('#camPill').textContent = L('apiError'); $('#capLog').textContent = e.message;
   }
 }
@@ -2325,7 +2370,8 @@ const SECTIONS = ['details', 'pulpit', 'zadania', 'kasety', 'media', 'duplikaty'
 
 function currentRoute() {
   const parts = location.hash.replace(/^#/, '').split('/').map(decodeURIComponent);
-  const section = SECTIONS.includes(parts[0]) ? parts[0] : 'pulpit';
+  const hidden = archiveOnly && ['pulpit', 'kasety', 'duplikaty'].includes(parts[0]);
+  const section = !hidden && SECTIONS.includes(parts[0]) ? parts[0] : homeSection;
   const r = { section, tape: null, scene: null, year: null, month: null, person: null, album: null };
   if (section === 'details' && /^\d+$/.test(parts[1])) r.mediaId = +parts[1];
   if (section === 'media' && parts.length > 1 && parts[1]) r.album = parts.slice(1).join('/');
@@ -2369,6 +2415,9 @@ function renderSubbar() {
 let tapesSig = '';
 function applyRoute() {
   const r = currentRoute(), hash = location.hash, top = history.state?.listTop;
+  if (archiveOnly && r.section === homeSection && hash !== '#' + homeSection) {
+    history.replaceState(null, '', '#' + homeSection);
+  }
   let loaded;
   mediaDetails.close();
   if (r.section === 'details') mediaDetails.open(r.mediaId);
@@ -2415,7 +2464,8 @@ const _lp = $('#langPick'); if (_lp) { _lp.value = window.i18n.lang; _lp.addEven
 // The vision service indexes every scene / photo / video in the background; here
 // you ask it (free text and/or tags, kind, dates, who must / mustn't be there) and
 // collect the moments you want into the basket, exported as a ZIP of clips + a list.
-const srch = { tags: null, cats: {}, q: '', inc: new Set(), exc: new Set(), kinds: new Set(['dv', 'dvd', 'video', 'photo']),
+const searchKinds = archiveOnly ? mediaSources : ['dv', 'dvd', 'video', 'photo'];
+const srch = { tags: null, cats: {}, q: '', inc: new Set(), exc: new Set(), kinds: new Set(searchKinds),
   from: '', to: '', groups: [], mode: 'moment', without: new Set(), sort: 'score', res: null, busy: false, allTags: false,
   basket: [], exportTok: null, people: null };
 const KIND_ICON = { dv: '📼', dvd: '📀', video: '🎬', photo: '📷' };
@@ -2623,7 +2673,7 @@ function renderSearchForm() {
     <p class="mt-1 text-theme-xs text-gray-400">${L('search.hint')}</p>
     <div class="mt-4 grid gap-3 text-theme-xs text-gray-700 dark:text-gray-300 md:grid-cols-2">
       <div><div class="mb-1 font-semibold">${L('search.kinds')}</div>
-        ${['dv', 'dvd', 'video', 'photo'].map(k => `<label class="mr-3 inline-flex items-center gap-1.5"><input type="checkbox" data-kind="${k}" ${srch.kinds.has(k) ? 'checked' : ''}> ${KIND_ICON[k]} ${L('search.kind.' + k)}</label>`).join('')}</div>
+        ${searchKinds.map(k => `<label class="mr-3 inline-flex items-center gap-1.5"><input type="checkbox" data-kind="${k}" ${srch.kinds.has(k) ? 'checked' : ''}> ${KIND_ICON[k]} ${L('search.kind.' + k)}</label>`).join('')}</div>
       <div><div class="mb-1 font-semibold">${L('search.period')}</div>
         <input id="searchFrom" value="${esc(srch.from)}" placeholder="${L('search.fromPh')}" class="${searchSelect('w-28')}"> – <input id="searchTo" value="${esc(srch.to)}" placeholder="${L('search.toPh')}" class="${searchSelect('w-28')}">
         <select id="searchSort" class="${searchSelect('ml-2')}"><option value="score" ${srch.sort === 'score' ? 'selected' : ''}>${L('search.sortScore')}</option><option value="date" ${srch.sort === 'date' ? 'selected' : ''}>${L('search.sortDate')}</option></select></div>
@@ -2634,7 +2684,10 @@ function renderSearchForm() {
   renderSearchTags();
 }
 function searchParams() {
-  return { q: srch.q, tags: [...srch.inc], not_tags: [...srch.exc], kinds: [...srch.kinds], date_from: srch.from || null,
+  const kinds = [...srch.kinds];
+  // Imported disc transfers are still library videos.
+  if (archiveOnly && srch.kinds.has('video')) kinds.push('dvd');
+  return { q: srch.q, tags: [...srch.inc], not_tags: [...srch.exc], kinds, date_from: srch.from || null,
     date_to: srch.to || null, ...groupOptions(srch), without: [...srch.without], sort: srch.sort };
 }
 let searchRequest = 0;
@@ -2642,13 +2695,16 @@ async function runSearch(limit = 300) {
   const request = ++searchRequest;
   srch.res = null; srch.busy = false;
   const view = $('#searchView');
-  if (!srch.q && !srch.inc.size && !srch.groups.length && !srch.from && !srch.to && srch.kinds.size === 4) {
+  if (!srch.q && !srch.inc.size && !srch.groups.length && !srch.from && !srch.to && srch.kinds.size === searchKinds.length) {
     view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('search.askSomething')}</p>`; return;
   }
   srch.busy = true; view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('search.searching')}</p>`;
   try {
     const result = await postJSON('/api/vision/search' + wsQS(), { ...searchParams(), limit });
     if (request !== searchRequest) return;
+    if (archiveOnly) {
+      for (const item of result.results) if (item.kind === 'dvd') item.kind = 'video';
+    }
     srch.res = result;
   } catch (e) {
     if (request === searchRequest) view.innerHTML = `<p class="text-error-500">${esc(e.message)}</p>`;
@@ -2785,5 +2841,8 @@ $('#visionBar').addEventListener('click', e => {
 });
 
 // ---- start (last, so every section above is defined) ----
-refresh().then(() => { if (!location.hash) location.hash = '#pulpit'; applyRoute(); });
+refresh().then(() => {
+  if (!location.hash) history.replaceState(null, '', '#' + homeSection);
+  applyRoute();
+});
 setInterval(refresh, 3000);
