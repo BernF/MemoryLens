@@ -1,0 +1,165 @@
+"""Offline English speech worker. Only the speech database is writable here."""
+from __future__ import annotations
+
+from contextlib import closing
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import time
+
+from .config import Config
+from .media_library import video_path
+
+VERSION = "large-v3-turbo-en-no-vad-1"
+RATE = 16000
+
+
+def tokens(text):
+    return re.findall(r"[a-z0-9]+", text.lower().replace("-", "").replace("’", "").replace("'", ""))
+
+
+def joined_words(words):
+    # Whisper sometimes splits a hyphenated word across several timestamps.
+    out = []
+    for start, end, text in words:
+        text = text.strip()
+        if out and text.startswith("-"):
+            out[-1][1] = end
+            out[-1][2] += text
+        else:
+            out.append([start, end, text])
+    return out
+
+
+def load_model(config):
+    from faster_whisper import WhisperModel
+    return WhisperModel(str(config.state / "models" / "speech"), device="cpu",
+                        compute_type="int8", cpu_threads=2, num_workers=1, local_files_only=True)
+
+
+def transcribe(model, path):
+    import numpy as np
+    if not path:
+        raise FileNotFoundError()
+    probe = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a:0",
+                                     "-show_entries", "stream=index", "-of", "csv=p=0", str(path)],
+                                    stderr=subprocess.DEVNULL, timeout=60)
+    if not probe.strip():
+        return []
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", "1", "-i", str(path),
+           "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"]
+    words = []
+    offset = 0
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        try:
+            while raw := proc.stdout.read(2 * RATE * 300):
+                samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
+                segments, _ = model.transcribe(samples, language="en", beam_size=3, temperature=0,
+                                              condition_on_previous_text=False, word_timestamps=True,
+                                              vad_filter=False)
+                for segment in segments:
+                    for w in segment.words or ():
+                        words.append([round(offset + w.start, 2), round(offset + w.end, 2), w.word.strip()])
+                offset += len(samples) / RATE
+            if proc.wait() or not offset:
+                raise RuntimeError("Audio decode failed")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    return words
+
+
+def initialize(db):
+    db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS clips(id INTEGER PRIMARY KEY, sig TEXT, words TEXT);
+        CREATE TABLE IF NOT EXISTS terms(term TEXT, id INTEGER, PRIMARY KEY(term,id)) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS by_clip ON terms(id);
+        CREATE TABLE IF NOT EXISTS progress(singleton INTEGER PRIMARY KEY, data TEXT);
+    """)
+
+
+def save(db, mid, sig, words):
+    words = joined_words(words)
+    terms = {t for _, _, word in words for t in tokens(word)}
+    with db:
+        db.execute("DELETE FROM terms WHERE id=?", (mid,))
+        db.executemany("INSERT INTO terms VALUES(?,?)", ((t, mid) for t in terms))
+        db.execute("REPLACE INTO clips VALUES(?,?,?)", (mid, sig, json.dumps(words)))
+
+
+def catalog(config):
+    with closing(sqlite3.connect(f"file:{config.state}/jobs.db?mode=ro", uri=True)) as src:
+        src.row_factory = sqlite3.Row
+        return {r["id"]: dict(r) for r in src.execute("""
+            SELECT * FROM media WHERE kind='video' AND status='ready' AND coalesce(split,0)=0
+            AND (playable=1 OR proxy=1) ORDER BY duration, id
+        """)}
+
+
+def signature(row):
+    return json.dumps([VERSION, row["path"], row["size"], row["mtime"], row["proxy"],
+                       row["clip_start"], row["clip_end"]])
+
+
+def main():
+    os.nice(15)
+    config = Config()
+    db = sqlite3.connect(config.state / "speech.db")
+    initialize(db)
+    model = None
+    retry = {}
+    while True:
+        rows = catalog(config)
+        known = dict(db.execute("SELECT id,sig FROM clips"))
+        with db:
+            for mid in known.keys() - rows.keys():
+                db.execute("DELETE FROM terms WHERE id=?", (mid,))
+                db.execute("DELETE FROM clips WHERE id=?", (mid,))
+        pending = [r for mid, r in rows.items() if known.get(mid) != signature(r)]
+        done = len(rows) - len(pending)
+        retry = {mid: until for mid, until in retry.items() if mid in rows and until > time.monotonic()}
+        failed = len(retry)
+        consecutive = 0
+
+        def report(state):
+            with db:
+                db.execute("REPLACE INTO progress VALUES(1,?)", (json.dumps(dict(
+                    state=state, total=len(rows), done=done, failed=failed, updated=time.time())),))
+
+        started = time.monotonic()
+        for row in pending:
+            if row["id"] in retry:
+                continue
+            if time.monotonic() - started > 1800:
+                break  # Refresh the catalog during a large import.
+            report("running")
+            if model is None:
+                model = load_model(config)
+            try:
+                words = transcribe(model, video_path(config, row))
+            except Exception as exc:
+                print("Speech failed", row["id"], type(exc).__name__)
+                failed += 1
+                retry[row["id"]] = time.monotonic() + 3600
+                consecutive += 1
+                if consecutive >= 5:
+                    break
+                continue
+            save(db, row["id"], signature(row), words)
+            done += 1
+            consecutive = 0
+        else:
+            report("retry" if failed else "idle")
+            model = None
+            time.sleep(300)
+            continue
+        if consecutive >= 5:
+            report("retry")
+            time.sleep(300)
+
+
+if __name__ == "__main__":
+    main()

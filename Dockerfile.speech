@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir faster-whisper==1.2.1 'av<19'
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 MINIDV_STORAGE=/srv/minidv HF_HUB_OFFLINE=1 OPENBLAS_NUM_THREADS=1
+COPY minidv_archiver/ ./minidv_archiver/
+CMD ["python","-m","minidv_archiver.speech"]

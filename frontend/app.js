@@ -2535,7 +2535,7 @@ const _lp = $('#langPick'); if (_lp) { _lp.value = window.i18n.lang; _lp.addEven
 // you ask it (free text and/or tags, kind, dates, who must / mustn't be there) and
 // collect the moments you want into the basket, exported as a ZIP of clips + a list.
 const searchKinds = archiveOnly ? mediaSources : ['dv', 'dvd', 'video', 'photo'];
-const srch = { tags: null, cats: {}, q: '', inc: new Set(), exc: new Set(), kinds: new Set(searchKinds),
+const srch = { speech: '', speechStatus: null, tags: null, cats: {}, q: '', inc: new Set(), exc: new Set(), kinds: new Set(searchKinds),
   from: '', to: '', groups: [], mode: 'moment', without: new Set(), sort: 'score', res: null, busy: false, allTags: false,
   basket: [], exportTok: null, people: null };
 const KIND_ICON = { dv: '📼', dvd: '📀', video: '🎬', photo: '📷' };
@@ -2546,7 +2546,7 @@ async function openSearch() {
   const active = () => load === searchLoad && ws === currentWorkspace && currentRoute().section === 'szukaj';
   if (srch.workspace !== ws) {
     ++searchRequest;
-    srch.workspace = ws;
+    srch.workspace = ws; srch.speech = '';
     srch.groups = []; srch.mode = 'moment'; srch.without.clear(); srch.res = null; srch.basket = [];
     $('#searchView').innerHTML = '';
   }
@@ -2579,6 +2579,10 @@ async function loadVisionStatus() {
   const bar = $('#visionBar');
   let st;
   try { st = await api('/api/vision/status'); } catch (e) { st = { error: e.message }; }
+  if (st.speech) {
+    srch.speechStatus = st.speech;
+    showSpeechStatus();
+  }
   if (st.categories && !Object.keys(srch.cats).length) {
     srch.cats = st.categories;
     if (srch.tags) renderSearchTags();
@@ -2753,12 +2757,25 @@ function renderSearchTags() {
       ${Object.keys(srch.cats).filter(c => byCat[c]).map(c => `<div class="mt-2"><div class="mb-1 text-theme-xs text-gray-400">${esc(srch.cats[c][lang])}</div><div class="flex flex-wrap gap-1.5">${byCat[c].map(tagChip).join('')}</div></div>`).join('')}
     `;
 }
+function showSpeechStatus() {
+  const status = srch.speechStatus, field = $('#speechField');
+  if (!field || !status) return;
+  field.hidden = false;
+  $('#speechCount').textContent = L('search.speechCount', status)
+    + (status.failed ? ' · ' + L('search.speechRetry', status) : '');
+}
 function renderSearchForm() {
   const box = $('#searchForm');
   box.innerHTML = `
-    <form id="searchGo" class="flex gap-2">
+    <form id="searchGo">
+      <div id="speechField" hidden class="mb-3 text-theme-xs text-gray-500 dark:text-gray-400">
+        <label for="searchSpeech" class="font-semibold">${L('search.speech')}</label> · <span id="speechCount"></span>
+        <input id="searchSpeech" type="search" maxlength="200" value="${esc(srch.speech)}" placeholder="${L('search.speechPh')}" class="my-1 block h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-theme-sm text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-white/90">
+        ${L('search.speechHint')}
+      </div>
+      <div class="flex gap-2">
       <input id="searchQ" value="${esc(srch.q)}" placeholder="${L('search.ph')}" class="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-theme-sm text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-white/90">
-      <button class="${BTN_PRIMARY}">${L('search.go')}</button>
+      <button class="${BTN_PRIMARY}">${L('search.go')}</button></div>
     </form>
     <p class="mt-1 text-theme-xs text-gray-400">${L('search.hint')}</p>
     <div class="mt-4 grid gap-3 text-theme-xs text-gray-700 dark:text-gray-300 md:grid-cols-2">
@@ -2770,6 +2787,7 @@ function renderSearchForm() {
       <div id="searchPeople" style="display:contents"></div>
     </div>
     <div id="searchTags" class="mt-4"></div>`;
+  showSpeechStatus();
   renderSearchPeople();
   renderSearchTags();
 }
@@ -2777,7 +2795,7 @@ function searchParams() {
   const kinds = [...srch.kinds];
   // Imported disc transfers are still library videos.
   if (archiveOnly && srch.kinds.has('video')) kinds.push('dvd');
-  return { q: srch.q, tags: [...srch.inc], not_tags: [...srch.exc], kinds, date_from: srch.from || null,
+  return { speech: srch.speech.trim(), q: srch.q, tags: [...srch.inc], not_tags: [...srch.exc], kinds, date_from: srch.from || null,
     date_to: srch.to || null, ...groupOptions(srch), without: [...srch.without], sort: srch.sort };
 }
 let searchRequest = 0;
@@ -2785,7 +2803,7 @@ async function runSearch(limit = 300) {
   const request = ++searchRequest;
   srch.res = null; srch.busy = false;
   const view = $('#searchView');
-  if (!srch.q && !srch.inc.size && !srch.groups.length && !srch.from && !srch.to && srch.kinds.size === searchKinds.length) {
+  if (!srch.speech.trim() && !srch.q && !srch.inc.size && !srch.groups.length && !srch.from && !srch.to && srch.kinds.size === searchKinds.length) {
     view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('search.askSomething')}</p>`; return;
   }
   srch.busy = true; view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('search.searching')}</p>`;
@@ -2831,6 +2849,7 @@ function renderResults() {
           <div class="mt-2 flex flex-wrap gap-1.5">${r.kind === 'photo'
             ? `<button data-res-play="${i}" data-at="0" class="${BTN}">${L('people.showPhoto')}</button><button data-res-add="${i}:0" class="${BTN}" title="${L('search.toBasket')}">＋</button>`
             : r.moments.map(([a, b], j) => `<span class="inline-flex"><button data-res-play="${i}" data-at="${a}" class="${BTN} rounded-r-none font-mono">▶ ${mmss(Math.floor(a))}–${mmss(Math.ceil(b))}</button><button data-res-add="${i}:${j}" class="${BTN} rounded-l-none border-l-0" title="${L('search.toBasket')}">＋</button></span>`).join('')}</div>
+          ${(r.snippets || []).map((text, j) => `<button data-res-play="${i}" data-at="${r.moments[j][0]}" class="mt-2 block text-left text-theme-sm text-gray-700 dark:text-gray-300"><span class="font-mono text-brand-500">▶ ${mmss(Math.floor(r.moments[j][0]))}</span> “${esc(text)}”</button>`).join('')}
           ${r.tags.length ? `<div class="mt-2 truncate text-[11px] text-gray-400">${r.tags.map(id => esc(((srch.tags || []).find(t => t.id === id) || {})[window.i18n.lang === 'pl' ? 'pl' : 'en'] || id)).join(' · ')}</div>` : ''}
         </div>
       </div>`; }).join('')}</div>`;
@@ -2879,6 +2898,9 @@ function renderBasket() {
 async function addToBasket(items) {
   try { await postJSON('/api/basket' + wsQS(), { items }); await loadBasket(); } catch (e) { alert(e.message); }
 }
+$('#searchForm').addEventListener('input', e => {
+  if (e.target.id === 'searchSpeech') srch.speech = e.target.value;
+});
 $('#searchForm').addEventListener('submit', e => { e.preventDefault(); srch.q = $('#searchQ').value.trim(); runSearch(); });
 $('#searchForm').addEventListener('change', e => {
   const t = e.target;
