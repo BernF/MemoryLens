@@ -206,8 +206,13 @@ involved.
   runs in the `vision` service on the CPU. Every 2 s of video it looks at a frame, but only analyses it
   when the picture changed; black, blown-out and flat frames are skipped. Vectors and tags live in
   `state/vision.db`. Changing the tag list re-tags from the stored vectors without decoding anything.
+- **Visual analysis settings.** Set `MINIDV_VISION_AUTO=0` to serve searches without starting an
+  indexing thread. Recreate the vision container after changing this flag. Automatic indexing
+  waits `MINIDV_VISION_INTERVAL` seconds (default 86400) between passes. Unreadable files
+  are retried on the next pass. Keep `MINIDV_MEDIA_REMOVE_MISSING=0` for removable shares.
+  For faster indexing adjust `MINIDV_VISION_CPUS` and `MINIDV_VISION_THREADS` together.
 - **Stage 2 ("distillate").** After every round the tags are re-decided with context, from the stored vectors
-  (under a minute for the whole archive): a frame keeps a tag only if it beats what that tag is mistaken for
+  in batches. A frame keeps a tag only if it beats what that tag is mistaken for
   (sunlit sand or a white wall for snow, a blurry lawn for rain, plus blurry / overexposed / dark pictures in
   general), and a weak hit only if another frame of the same scene, or a couple of frames of the same event
   (same tape and day, same album and day), agree. On this archive it dropped snow on beaches and most "rain"

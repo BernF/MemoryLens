@@ -137,6 +137,8 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS frames (tape_id TEXT NOT NULL, scene_id TEXT NOT NULL, t REAL NOT NULL,
                                    t_end REAL NOT NULL, emb BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS frames_scene ON frames(tape_id, scene_id);
+CREATE TABLE IF NOT EXISTS failures (tape_id TEXT, scene_id TEXT, reason TEXT, at TEXT,
+                                      PRIMARY KEY (tape_id, scene_id));
 CREATE TABLE IF NOT EXISTS scanned (tape_id TEXT NOT NULL, scene_id TEXT NOT NULL, sig TEXT, model TEXT,
                                      frames INTEGER, at TEXT, PRIMARY KEY (tape_id, scene_id));
 CREATE TABLE IF NOT EXISTS tags (tape_id TEXT NOT NULL, scene_id TEXT NOT NULL, tag TEXT NOT NULL,
@@ -178,10 +180,17 @@ class VisionDB:
             scenes, frames = self._conn.execute("SELECT COUNT(*), COALESCE(SUM(frames), 0) FROM scanned").fetchone()
         return {"scenes": scenes, "frames": frames}
 
+    def failed(self, key, reason):
+        # Keep the last successful vectors. Force a retry even if the signature is unchanged.
+        with self._lock, self._conn:
+            self._conn.execute("INSERT OR REPLACE INTO failures VALUES (?,?,?,datetime('now'))", (*key, reason))
+            self._conn.execute("UPDATE scanned SET sig=NULL WHERE tape_id=? AND scene_id=?", key)
+
     def save_scene(self, key: tuple[str, str], sig: str, frames: list[tuple[float, float, bytes]],
                    tags: list[tuple[str, float, float, float]]) -> None:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._conn:
+            self._conn.execute("DELETE FROM failures WHERE tape_id=? AND scene_id=?", key)
             self._conn.execute("DELETE FROM frames WHERE tape_id=? AND scene_id=?", key)
             self._conn.execute("DELETE FROM tags WHERE tape_id=? AND scene_id=?", key)
             self._conn.executemany("INSERT INTO frames (tape_id, scene_id, t, t_end, emb) VALUES (?,?,?,?,?)",
@@ -193,9 +202,11 @@ class VisionDB:
             self._bump()
 
     def drop(self, keys: list[tuple[str, str]]) -> None:
+        if not keys:
+            return
         with self._lock, self._conn:
             for k in keys:
-                for t in ("frames", "tags", "scanned"):
+                for t in ("frames", "tags", "scanned", "failures"):
                     self._conn.execute(f"DELETE FROM {t} WHERE tape_id=? AND scene_id=?", k)
             self._bump()
 
@@ -386,6 +397,10 @@ def sample_frames(path: str, *, photo: bool, step: float, max_gap: float, nice: 
                 held = None
             if ok:
                 held = [t, t + step, rgb, g]
+        if proc.wait() != 0:
+            raise OSError("FFmpeg could not finish decoding video")
+        if not i:
+            raise OSError("Video produced no frames")
         if held:
             yield held[0], held[1], held[2]
     finally:
@@ -433,12 +448,13 @@ def distill_keep(T, rival, scene_of, event_of, *, thr: float, strong: float, mar
 
 # ---- the service -----------------------------------------------------------------
 class VisionService:
-    def __init__(self, config, store, encoder: Encoder | None = None):
+    def __init__(self, config, store, encoder: Encoder | None = None, *, worker=False):
+        self.worker = worker
         self.config, self.store = config, store
         self.db = VisionDB(config.state / "vision.db")
         self._enc = encoder
         self._enc_lock = threading.Lock()
-        self._tagmat = None                      # (tag ids per column, matrix k x DIM, owners)
+        self._tagmat = None
 
     # model
     def encoder(self) -> Encoder:
@@ -463,9 +479,11 @@ class VisionService:
 
     def _tags_matrix(self):
         """One row per tag description; the tag of each row."""
+        if self._tagmat is not None and self._tagmat[0] is TAGS:
+            return self._tagmat[1:]
         owners = [t["id"] for t in TAGS for _ in t["prompts"]]
-        h, m = self._texts([p for t in TAGS for p in t["prompts"]])
-        self._tagmat = (h, owners, m)
+        _, m = self._texts([p for t in TAGS for p in t["prompts"]])
+        self._tagmat = (TAGS, owners, m)
         return owners, m
 
     def _scene_tags(self, spans, embs):
@@ -478,11 +496,12 @@ class VisionService:
         return tag_ranges(spans, per_tag, ids, self.config.vision_tag_t, self.config.vision_step)
 
     # indexing
-    def _report(self, stage: str, i: int, total: int, detail: str = "", status: str = "RUNNING") -> None:
+    def _report(self, stage: str, i: int, total: int, detail: str = "", status: str = "RUNNING", *, failures=0, rate=None) -> None:
         b = self.store.get_build(VISION_KEY) or {}
         b.update(key=VISION_KEY, tape_id="_vision", token="INDEX", mode="vision", title="Analiza obrazu (Szukaj)",
                  status=status, stage=stage, progress=round(i / total, 4) if total else 0, done=i, total=total,
-                 detail=detail[:120], path="", sources=[], **self.db.counts())
+                 detail=detail[:120], path="", sources=[], failures=failures, rate=rate,
+                 eta_s=round((total - i) / rate) if rate else None, **self.db.counts())
         self.store.put_build(b)
 
     def paused(self) -> bool:
@@ -512,10 +531,18 @@ class VisionService:
             return 0
         self._report("distill", 0, n_scenes, "etap 2: porównuję klatki z tagami i rywalami")
         col = {p: i for i, p in enumerate(texts)}
-        S = m @ V.T                               # frames x descriptions
-        T = np.stack([S[:, [col[p] for p in t["prompts"]]].max(1) for t in TAGS], 1)
-        rival = np.stack([S[:, [col[p] for p in GENERIC if p not in GENERIC_OK.get(t["id"], set())]
-                                + [col[p] for p in RIVALS.get(t["id"], [])]].max(1) for t in TAGS], 1)
+        # Bound the temporary frame x prompt scores. Keep global scene/event support.
+        T = np.empty((len(m), len(TAGS)), np.float32)
+        rival = np.empty_like(T)
+        for start in range(0, len(m), 4096):
+            block = slice(start, start + 4096)
+            scores = m[block] @ V.T
+            for j, tag in enumerate(TAGS):
+                prompts = [col[p] for p in tag["prompts"]]
+                others = [p for p in GENERIC if p not in GENERIC_OK.get(tag["id"], set())]
+                others += RIVALS.get(tag["id"], [])
+                T[block, j] = scores[:, prompts].max(1)
+                rival[block, j] = scores[:, [col[p] for p in others]].max(1)
         cat = catalog(c, self.store, max_age=0)
 
         def event(k):
@@ -541,60 +568,90 @@ class VisionService:
         self.db.set_meta("distilled", mark)
         return len(tags)
 
-    def index_once(self, busy=lambda: False, budget_s: float = 3600) -> int:
-        """Analyse what isn't in the index yet (or changed); forget what's gone."""
+    def index_once(self, busy=lambda: False, budget_s: float = float("inf")) -> int:
+        """One incremental pass. Failed reads leave the previous index intact."""
         import numpy as np
+        from .media_library import roots
+        if self.paused():
+            self._report("paused", 0, 0, status="PAUSED")
+            return 0
+        for root in roots(self.config):
+            with os.scandir(root) as entries:
+                if next(entries, None) is None:
+                    raise OSError("Media folder is empty or offline")
+        self._report("catalog", 0, 0)
         cat = catalog(self.config, self.store, max_age=0)
         known = self.db.scanned()
-        gone = [k for k in known if k not in cat]
-        if gone:
-            self.db.drop(gone)
         order = {"dv": 0, "dvd": 1, "video": 2, "photo": 3}
-        todo = []
-        for key, it in sorted(cat.items(), key=lambda kv: (order[kv[1]["kind"]], kv[1]["date"] or "9999", kv[0])):
+        todo, failed = [], 0
+        ordered = sorted(cat.items(), key=lambda kv: (order[kv[1]["kind"]], kv[1]["date"] or "9999", kv[0]))
+        for pos, (key, it) in enumerate(ordered):
+            if pos % 256 == 0 and self.paused():
+                self._report("paused", 0, 0, status="PAUSED")
+                return 0
             sig = _sig(it["path"])
-            if sig and known.get(key) != sig:
+            if not sig:
+                self.db.failed(key, "Source unavailable")
+                failed += 1
+                if failed >= 10:
+                    raise OSError("Multiple files unavailable. Check media mounts before retrying.")
+            elif known.get(key) != sig:
                 todo.append((key, it, sig))
-        until, done = time.monotonic() + budget_s, 0
+        if not failed and self.config.media_remove_missing and known:
+            self.db.drop(list(known.keys() - cat.keys()))
         enc = self.encoder() if todo else None
+        start = last = time.monotonic()
+        done = consecutive_errors = 0
         for i, (key, it, sig) in enumerate(todo):
-            if time.monotonic() > until or self.paused():
-                break
-            while busy():
-                self._report("waiting", i, len(todo), "czeka na zgrywanie / przetwarzanie")
-                time.sleep(30)
-            self._report("scan", i, len(todo), f"{it['label']} · {it.get('name') or key[1]}")
+            while busy() and not self.paused():
+                self._report("waiting", i, len(todo), "Waiting for processing")
+                time.sleep(10)
+            now = time.monotonic()
+            if self.paused() or now - start > budget_s:
+                self._report("paused", i, len(todo), status="PAUSED", failures=failed)
+                return done
+            if not i or now - last >= 2:
+                self._report("scan", i, len(todo), it.get("name") or key[1], failures=failed,
+                             rate=i / (now - start) if i and now > start else None)
+                last = now
             spans, embs = [], []
             try:
                 for t0, t1, rgb in sample_frames(it["path"], photo=it["kind"] == "photo",
                                                  step=self.config.vision_step, max_gap=self.config.vision_max_gap):
                     spans.append((t0, t1))
                     embs.append(enc.image(rgb))
-            except Exception:  # noqa: BLE001 - one unreadable file must not stop the rest
-                spans, embs = [], []
+            except Exception as exc:
+                self.db.failed(key, type(exc).__name__)
+                failed += 1
+                consecutive_errors += 1
+                if consecutive_errors >= 10:
+                    raise RuntimeError("Repeated decode or model failures") from exc
+                continue
             m = np.array(embs, np.float32).reshape(-1, DIM)
             self.db.save_scene(key, sig, [(a, b, e.astype(np.float16).tobytes()) for (a, b), e in zip(spans, m)],
                                self._scene_tags(spans, m) if spans else [])
             done += 1
-        left = len(todo) - done
-        if not left:
-            self.distill()                        # stage 2 once a round has seen everything
-        self._report("idle" if not left else ("paused" if self.paused() else "scan"), len(todo) - left,
-                     len(todo), "", status="PAUSED" if self.paused() and left else ("RUNNING" if left else "READY"))
+            consecutive_errors = 0
+        if self.db.counts()["frames"]:
+            self.distill()
+        self._report("idle", len(todo), len(todo), status="PARTIAL" if failed else "READY", failures=failed)
         return done
 
-    def run_forever(self, busy=lambda: False, interval: float = 600) -> None:
+    def run_forever(self, busy=lambda: False, interval=None) -> None:
+        interval = interval or self.config.vision_interval
         while True:
             try:
-                if self.paused():
-                    self._report("paused", 0, 0, "", status="PAUSED")
-                    time.sleep(30)
-                    continue
-                if self.index_once(busy=busy):          # did something: look again at once
-                    continue
-            except Exception as exc:  # noqa: BLE001 - the indexer must never die
+                self.index_once(busy=busy)
+            except Exception as exc:
                 self._report("error", 0, 0, str(exc), status="ERROR")
-            time.sleep(interval)
+            # A long pass continues in place. Never start another full walk immediately.
+            deadline = time.monotonic() + interval
+            while time.monotonic() < deadline:
+                if self.paused():
+                    while self.paused():
+                        time.sleep(5)
+                    break
+                time.sleep(min(10, max(0, deadline - time.monotonic())))
 
     # searching
     def tags(self, workspace: str = "default") -> list[dict]:
@@ -615,8 +672,8 @@ class VisionService:
 
     def status(self) -> dict:
         b = self.store.get_build(VISION_KEY) or {}
-        return {"model": MODEL_TAG, **self.db.counts(), "paused": self.paused(),
-                "progress": {k: b.get(k) for k in ("status", "stage", "done", "total", "detail", "updated_at")},
+        return {"automatic": self.worker and self.config.vision_auto, "model": MODEL_TAG, **self.db.counts(), "paused": self.paused(),
+                "progress": {k: b.get(k) for k in ("status", "stage", "done", "total", "detail", "updated_at", "failures", "rate", "eta_s")},
                 "categories": {k: {"pl": v[0], "en": v[1]} for k, v in CATEGORIES.items()}}
 
     def search(self, p: dict) -> dict:
@@ -806,9 +863,10 @@ def main() -> None:
     config = Config()
     config.ensure_dirs()
     store = JobStore(config.state / "jobs.db")
-    service = VisionService(config, store)
+    service = VisionService(config, store, worker=True)
     busy = lambda: bool(store.capture_job() or store.processing_job())  # noqa: E731
-    threading.Thread(target=service.run_forever, kwargs={"busy": busy}, daemon=True).start()
+    if config.vision_auto:
+        threading.Thread(target=service.run_forever, kwargs={"busy": busy}, daemon=True).start()
     print(f"MiniDV vision on :{config.vision_port} ({MODEL_TAG}, {config.vision_threads} threads)")
     serve(service, config.vision_port)
 

@@ -52,6 +52,16 @@ If a face scan cannot read a file or finish decoding a video, the next
 scan will retry it. Once the share is available, use **Scan now** on the
 People page to retry pending items.
 
+## Optional visual search
+
+The Mac example keeps the vision service in a separate profile. Apply the same
+read-only mounts and exclusions to all three services before enabling the profile.
+Set `COMPOSE_PROFILES=vision` and `LIBRARY_VISION_URL=http://vision:8091` in
+the private .env file and recreate the services. This serves searches with
+automatic analysis off. Set `LIBRARY_VISION_AUTO=1` only when ready to index
+the library and recreate vision. This Mac override controls `MINIDV_VISION_AUTO`
+inside the service. The default interval between passes is 24 hours.
+
 ## Keep local files private
 
 - Keep personal settings in `.env` and `compose.override.yaml`. Leave the
@@ -60,10 +70,10 @@ People page to retry pending items.
   for local backup files and keep a separate backup outside the checkout.
 - To exclude an existing folder, create an empty `local/empty/` directory,
   uncomment the `&excluded` mount in the private override, set its target
-  to the folder inside the container and append `*excluded` to **both**
+  to the folder inside the container and append `*excluded` to all active
   volume lists. For example, use
   `volumes: !override [*archive, *photos, *videos, *excluded]`.
-  The empty directory masks that folder in both services.
+  The empty directory masks that folder in each service.
 - A local `exclusions.json` is ignored for use by personal scripts. The
   application does not read this file.
 
