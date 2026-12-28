@@ -22,9 +22,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 from datetime import datetime, timezone
+from itertools import chain
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -177,47 +179,75 @@ def effective_date(row: dict) -> tuple[str | None, str | None]:
 
 # ---- discovery ------------------------------------------------------------------
 def walk(config):
-    """(path, root, kind, size, mtime) for every settled media file under the roots."""
-    now = time.time()
+    from .libraries import Scope, defaults
     for root in roots(config):
-        if not root.is_dir():
-            continue
-        for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d.lower() not in SKIP_DIRS]
-            if any(_DVD_PART.match(fn) for fn in filenames):
-                yield from _dvd_titles(Path(dirpath), filenames, root, now)
-            # DVD structure files (menus, IFO/BUP, title parts) never count on their own
-            filenames = [fn for fn in filenames if not _DVD_FILE.match(fn)]
-            for fn in filenames:
-                if fn.startswith(".") or _SCREENSHOT.match(fn):   # rsync / NAS temp files, screenshots
-                    continue
-                p = Path(dirpath) / fn
-                kind = kind_of(p)
-                if not kind:
+        yield from walk_scope(Scope(root, defaults(root)))
+
+
+def walk_scope(scope, progress=lambda count: None):
+    """Shared metadata traversal for discovery and read-only import previews."""
+    now = time.time()
+    root = scope.root
+
+    def failed(exc):
+        scope.errors += 1
+
+    if not scope.rule["enabled"]:
+        return
+    try:
+        if not stat.S_ISDIR(root.lstat().st_mode):
+            scope.errors += 1
+            return
+        for directory, dirs, names, fd in os.fwalk(root, onerror=failed, follow_symlinks=False):
+            progress(scope.entries)
+            folder = Path(directory)
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in SKIP_DIRS
+                       and scope.allows(str((folder / d).relative_to(root)))]
+            titles = {}
+            blocked = set()
+            for name in names:
+                scope.entries += 1
+                if scope.entries % 100 == 0:
+                    progress(scope.entries)
+                part = _DVD_PART.match(name)
+                path = folder / name
+                kind = "video" if part else kind_of(path)
+                if (not kind or name.startswith(".") or _SCREENSHOT.match(name)
+                        or (not part and _DVD_FILE.match(name))
+                        or not scope.allows(str(path.relative_to(root)), kind)):
+                    if part:
+                        blocked.add(part[1])
+                    scope.skipped += 1
                     continue
                 try:
-                    st = p.stat()
-                except OSError:
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                except OSError as exc:
+                    failed(exc)
+                    if part:
+                        blocked.add(part[1])
                     continue
-                if now - st.st_mtime < SETTLE_S or st.st_size == 0:
+                item = folder / f"VTS_{part[1]}" if part else path
+                if not stat.S_ISREG(info.st_mode):
+                    if part:
+                        blocked.add(part[1])
+                    scope.skipped += 1
                     continue
-                yield p, root, kind, st.st_size, st.st_mtime
-
-
-def _dvd_titles(folder: Path, filenames: list[str], root: Path, now: float):
-    """One pseudo item per DVD title set (see _DVD_TITLE), sized and dated by its VOBs."""
-    titles: dict[str, list[os.stat_result]] = {}
-    for fn in filenames:
-        m = _DVD_PART.match(fn)
-        if m:
-            try:
-                titles.setdefault(m[1], []).append((folder / fn).stat())
-            except OSError:
-                continue
-    for num, stats in sorted(titles.items()):
-        size, mtime = sum(s.st_size for s in stats), max(s.st_mtime for s in stats)
-        if size >= DVD_MIN_BYTES and now - mtime >= SETTLE_S:
-            yield folder / f"VTS_{num}", root, "video", size, mtime
+                scope.present.add(str(item))
+                if part:
+                    titles.setdefault(part[1], []).append(info)
+                elif now - info.st_mtime >= SETTLE_S and info.st_size:
+                    yield path, root, kind, info.st_size, info.st_mtime
+                else:
+                    scope.skipped += 1
+            for num, parts in sorted(titles.items()):
+                size = sum(st.st_size for st in parts)
+                mtime = max(st.st_mtime for st in parts)
+                if num not in blocked and size >= DVD_MIN_BYTES and now - mtime >= SETTLE_S:
+                    yield folder / f"VTS_{num}", root, "video", size, mtime
+                else:
+                    scope.skipped += len(parts)
+    except OSError as exc:
+        failed(exc)
 
 
 def source(row: dict) -> str:
@@ -238,11 +268,15 @@ def is_dvd(row: dict) -> bool:
     return bool(_DVD_TITLE.search(path)) and not Path(path).suffix
 
 
-def scan(config, store) -> dict:
+def scan(config, store, *, only=None) -> dict:
     """Register new/changed files and optionally forget vanished ones. A root that isn't there
     right now (NAS asleep, NFS hiccup) is left alone — its items are not dropped."""
     seen, added = set(), 0
-    for p, root, kind, size, mtime in walk(config):
+    from .libraries import Scope, defaults, state
+    rules = state(store)["rules"]
+    scopes = [Scope(r, rules.get(str(r), defaults(r)), config) for r in roots(config)]
+    active = [s for s in scopes if s.rule["enabled"] and (only is None or str(s.root) == only)]
+    for p, root, kind, size, mtime in chain.from_iterable(walk_scope(s) for s in active):
         # a DVD title belongs to the folder holding VIDEO_TS ("Wedding"), not to VIDEO_TS
         dvd = kind == "video" and _DVD_TITLE.search(str(p)) and not p.suffix
         home = p.parent.parent if dvd and p.parent.name.upper() == "VIDEO_TS" else p.parent
@@ -257,10 +291,18 @@ def scan(config, store) -> dict:
         seen.add(str(p))
     gone = []
     # A disconnected share can still show a few directories or Docker mounts.
-    if config.media_remove_missing:
-        live_roots = [r for r in roots(config) if r.is_dir() and any(r.iterdir())]
-        gone = [m["id"] for m in store.media_paths() if m["path"] not in seen
-                and any(m["path"].startswith(str(r) + "/") for r in live_roots)]
+    # Only a complete scheduled/full scan can remove missing items. An empty
+    # mount, disabled library or a changed discovery filter must preserve history.
+    if config.media_remove_missing and only is None:
+        for row in store.media_paths():
+            path = row["path"]
+            if path in seen:
+                continue
+            owners = [s for s in scopes if s.root in Path(path).parents]
+            owners = sorted(owners, key=lambda s: len(s.root.parts))[-1:]
+            if owners and all(s.present and not s.errors and path not in s.present
+                              and not s.protects(path, row["kind"]) for s in owners):
+                gone.append(row["id"])
     removed = store.media_delete(gone) + store.media_take_orphans()     # files gone, plus their clips
     for mid, path in removed:
         for folder, ext in (("thumbs", ".jpg"), ("display", ".jpg"), ("proxy", ".mp4")):

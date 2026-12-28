@@ -53,6 +53,8 @@ lossless DV archiving, scene splitting and restoration.
 
 ## What's new (December 2026)
 
+- **Settings → Libraries** lets you browse mounted folders, check connections, choose media types,
+  exclude files or folders, preview changes and scan one library at a time.
 - **Settings** lets you adjust library scans, face recognition and archive-only mode
   from a [local installation](docs/mac-library.md#local-settings).
 - Use **Spoken words** to find approximate English phrases in videos. Combine a phrase with
