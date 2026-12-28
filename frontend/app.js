@@ -2,7 +2,7 @@ const archiveOnly = !!window.archiveOnly;
 const homeSection = archiveOnly ? 'szukaj' : 'pulpit';
 if (archiveOnly) {
   const nav = document.querySelector('nav ul');
-  for (const section of ['szukaj', 'timeline', 'osoby', 'media', 'zadania', 'logi', 'info']) {
+  for (const section of ['szukaj', 'timeline', 'osoby', 'films', 'media', 'zadania', 'logi', 'info']) {
     nav.append(document.querySelector('a[href="#' + section + '"]').closest('li'));
   }
 }
@@ -87,6 +87,7 @@ function setWorkspace(name) {
   if (currentRoute().section === 'osoby') go('#osoby');
   if (currentRoute().section === 'details') go('#media');
   if (currentRoute().section === 'szukaj') openSearch();
+  if (currentRoute().section === 'films') startFilms(null);
   refresh();
 }
 async function loadWorkspaces() {
@@ -1406,8 +1407,8 @@ function renderPerson() {
       </div>`).join('')}</div>`;
   renderPersonTimeline();
   if (p.review) return;
-  if (films.pid !== p.id) { films.pid = p.id; films.list = []; films.open = false; films.changing = null; loadFilms(); }
-  else renderFilms();
+  if (films.pid !== p.id) startFilms(p.id);
+  else { films.box = $('#personFilms'); renderFilms(); }
 }
 
 // ---- films about a person ("Zmontuj film", like the iPhone's Memories) ----
@@ -1416,18 +1417,60 @@ function renderPerson() {
 // is a different pick. Here: the options, the music picker, the list of films.
 const films = { pid: null, list: [], open: false, changing: null, music: null, mood: 'sentimental',
   pick: 'auto:sentimental', results: null, opts: { length: 'medium', sources: [...mediaSources], from: '', to: '' } };
-let filmPoll = 0, filmAudio = null;
-async function loadFilms() {
-  const pid = films.pid;
-  try { const list = await api(`/api/persons/${pid}/memories`); if (pid !== films.pid) return; films.list = list; }
-  catch (_) { return; }
-  const busy = films.list.some(f => f.status === 'QUEUED' || f.status === 'RUNNING');
-  const box = $('#personFilms'), sig = films.list.map(f => f.id + f.status + (f.updated_at || '')).join();
-  if (box && box.dataset.sig === sig && busy) {          // only progress moved: don't reset a playing video
-    films.list.forEach(f => { const bar = box.querySelector(`[data-film-bar="${f.id}"]`); if (bar) bar.style.width = `${Math.round((f.progress || 0) * 100)}%`; });
-  } else renderFilms();
+let filmPoll = 0, filmAudio = null, filmRequest = 0;
+function closeFilms() {
+  ++filmRequest;
   clearTimeout(filmPoll);
-  if (busy) filmPoll = setTimeout(() => { if (currentRoute().person === pid) loadFilms(); }, 3000);
+  clearTimeout(filmCountTimer);
+  films.box?.replaceChildren();
+  Object.assign(films, { box: null, pid: null, open: false, changing: null, people: null, list: [] });
+  filmAudio?.pause();
+}
+function startFilms(pid) {
+  closeFilms();
+  films.pid = pid; // null in the workspace gallery, fixed on a profile
+  films.box = pid ? $('#personFilms') : $('#films');
+  films.box.textContent = L('loading');
+  return loadFilms();
+}
+const filmOwner = () => films.pid || films.groups?.[0]?.[0];
+const filmGroups = f => f.params?.people_groups || [[f.person_id]];
+async function loadFilms() {
+  if (!films.box) return;
+  const request = ++filmRequest, pid = films.pid, box = films.box;
+  clearTimeout(filmPoll);
+  try {
+    const list = await api(pid ? `/api/persons/${pid}/memories` : '/api/memories' + wsQS());
+    if (request !== filmRequest) return;
+    films.list = list;
+    if (!films.people) {
+      const peopleList = await api('/api/persons/named' + wsQS());
+      if (request !== filmRequest) return;
+      films.people = peopleList.sort((a, b) => a.name.localeCompare(b.name));
+      if (films.open) renderFilms();
+    }
+  } catch (e) {
+    if (request !== filmRequest) return;
+    if (box.querySelector('#filmCards')) filmPoll = setTimeout(loadFilms, 5000);
+    else box.textContent = e.message;
+    return;
+  }
+  const busy = films.list.some(f => ['QUEUED', 'RUNNING'].includes(f.status));
+  if (box.dataset.sig === filmSignature() && busy && box.querySelector('[data-film-bar]')) {
+    for (const f of films.list) {
+      const bar = box.querySelector(`[data-film-bar="${f.id}"]`);
+      if (bar) bar.style.width = `${Math.round((f.progress || 0) * 100)}%`;
+    }
+  } else if (films.open && box.querySelector('#filmCards')) {
+    // Status changes must not interrupt typing in a new film.
+    box.dataset.sig = filmSignature();
+    box.querySelector('#filmCards').innerHTML = films.list.map(filmCard).join('');
+    box.querySelector('#filmHeading').textContent = L('film.title', { n: films.list.length });
+  } else renderFilms();
+  if (busy) filmPoll = setTimeout(loadFilms, 3000);
+}
+function filmSignature() {
+  return films.list.map(f => f.id + f.status).join();
 }
 async function loadMusic() {
   if (films.music) return;
@@ -1459,8 +1502,9 @@ function musicPicker() {
       <p class="mt-1 text-theme-xs text-gray-400">${L('film.searchHint')}</p>` : ''}
     <div class="mt-2 max-h-56 overflow-y-auto">${musicRows(tracks) || (films.mood === 'search' && films.results ? `<p class="text-theme-xs text-gray-400">${L('film.noResults')}</p>` : '')}</div>`;
 }
-function filmYears() {
-  return [...new Set((people.person.scenes || []).map(s => (s.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort();
+function filmPeople(groups) {
+  return groups.map(g => g.map(id => films.people?.find(p => p.id === id)?.name ||
+    (id === films.pid && people.person?.name) || '#' + id).join(' / ')).join(' & ');
 }
 const timingDefaults = { photo: 3.2, before: 1, after: 1, maximum: 7.5, fade: 0.6, sync: true };
 function filmTiming() {
@@ -1494,14 +1538,19 @@ function timingEditor() {
 }
 function renderFilms() {
   if (document.getElementById('filmTiming')) films.timingOpen = $('#filmTiming').open;
-  const box = $('#personFilms');
-  if (!box || !people.person) return;
-  const o = films.opts, years = films.years || filmYears();
-  box.dataset.sig = films.list.map(f => f.id + f.status + (f.updated_at || '')).join();
+  const box = films.box;
+  if (!box?.isConnected) return;
+  const o = films.opts, years = films.years || [];
+  box.dataset.sig = filmSignature();
   const panel = films.open ? `
     <div class="mb-3 rounded-xl border border-brand-500/40 bg-brand-50/40 p-4 text-gray-700 dark:bg-brand-500/[0.06] dark:text-gray-300">
       <div class="grid gap-4 md:grid-cols-2">
         <div class="space-y-3 text-theme-xs">
+          <label class="block font-semibold">${L('film.customTitle')}
+            <input id="filmTitle" maxlength="120" class="${searchSelect('mt-1 w-full')}"
+              placeholder="${esc(filmPeople(films.groups) || L('film.autoTitle'))}" value="${esc(films.title)}">
+          </label>
+          ${groupEditor(films)}
           <div><div class="mb-1 font-semibold text-gray-700 dark:text-gray-200">${L('film.length')}</div>
             <div class="flex flex-wrap gap-1.5">${['short', 'medium', 'long', '5min', '10min', '15min'].map(l => `<button type="button" data-film-len="${l}" class="${o.length === l ? BTN_PRIMARY : BTN}" aria-pressed="${o.length === l}">${L('film.len.' + l)}</button>`).join('')}</div>
             ${o.length.endsWith('min') ? `<p class="mt-1 text-gray-500 dark:text-gray-400">${L('film.extended')}</p>` : ''}</div>
@@ -1511,7 +1560,6 @@ function renderFilms() {
             <select id="filmTo" class="h-8 rounded-lg border border-gray-300 bg-white px-2 text-gray-700 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"><option value="">${L('film.toEnd')}</option>${years.map(y => `<option ${o.to === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
           <div><div class="mb-1 font-semibold text-gray-700 dark:text-gray-200">${L('film.sources')}</div>
             ${mediaSources.map(sx => `<label class="mr-3 inline-flex items-center gap-1.5"><input type="checkbox" data-film-src="${sx}" ${o.sources.includes(sx) ? 'checked' : ''}> ${L('film.src.' + sx)}</label>`).join('')}</div>
-          ${groupEditor(films)}
           ${timingEditor()}
           <p id="filmCount" role="status" class="font-semibold text-brand-500"></p>
           <p class="text-gray-400">${L('film.hint')}</p>
@@ -1522,19 +1570,20 @@ function renderFilms() {
     </div>` : '';
   box.innerHTML = `
     <div class="mb-2 flex items-center gap-3">
-      <h4 class="text-theme-sm font-semibold text-gray-700 dark:text-gray-200">${L('film.title', { n: films.list.length })}</h4>
-      ${films.open ? '' : `<button id="filmNew2" class="${BTN}">${L('film.make')}</button>`}
+      <h4 id="filmHeading" class="text-theme-sm font-semibold text-gray-700 dark:text-gray-200">${L('film.title', { n: films.list.length })}</h4>
+      ${films.open ? '' : `<button id="filmNew2" class="${films.pid ? BTN : BTN_PRIMARY}">${L('film.make')}</button>`}
     </div>
     ${panel}
-    ${films.list.length ? `<div class="grid gap-3 lg:grid-cols-2">${films.list.map(f => filmCard(f)).join('')}</div>`
-      : films.open ? '' : `<p class="text-theme-xs text-gray-400">${L('film.empty')}</p>`}`;
+    <div id="filmCards" class="grid gap-3 lg:grid-cols-2">${films.list.map(filmCard).join('')}</div>
+    ${films.list.length || films.open ? '' : `<p class="text-theme-xs text-gray-400">${L(films.pid ? 'film.empty' : 'film.first')}</p>`}`;
   if (films.open) previewFilm();
 }
 function filmCard(f) {
   const live = f.status === 'QUEUED' || f.status === 'RUNNING', p = f.params || {};
+  const names = filmPeople(filmGroups(f)), timing = p.timing;
   const what = [p.people_mode ? L('match.' + p.people_mode) : '', L('film.len.' + (p.length || 'medium')),
     p.date_from || p.date_to ? `${p.date_from || '…'}–${p.date_to || '…'}` : '',
-    f.music ? '♪ ' + esc(f.music.title) : L('film.noMusic')].filter(Boolean).join(' · ');
+    f.music ? '♪ ' + esc(f.music.title) : p.music ? L('film.musicRandom') : L('film.noMusic')].filter(Boolean).join(' · ');
   return `
     <div class="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-white/[0.02]">
       ${f.status === 'READY' ? `<video data-film-video="${f.id}" class="mb-2 aspect-video w-full rounded-lg bg-black" controls preload="none" poster="${f.poster}" src="${f.url}"></video>` : ''}
@@ -1542,12 +1591,19 @@ function filmCard(f) {
         <b class="text-gray-800 dark:text-white/90">${esc(f.title || '')}</b>
         <span class="text-gray-500">${fmtStamp(f.created_at)}${f.duration ? ' · ' + fmtLen(f.duration) : ''}${f.pieces ? ' · ' + L('film.pieces', { n: f.pieces }) : ''}</span>
       </div>
-      <div class="mt-0.5 truncate text-theme-xs text-gray-400">${what}</div>
+      ${names === f.title ? '' : `<div class="text-theme-xs text-gray-500">${esc(names)}</div>`}
+      <div class="mt-0.5 text-theme-xs text-gray-400">${what}</div>
+      ${timing ? `<details class="mt-1 text-theme-xs text-gray-500 dark:text-gray-400">
+        <summary class="cursor-pointer">${L('film.settings')}</summary>
+        ${['photo','before','after','maximum','fade'].map(k => `${L('timing.' + k)} ${timing[k]}s`).join(' · ')}
+        ${timing.sync ? ' · ' + L('timing.sync') : ''}
+      </details>` : ''}
       ${live ? `<div class="mt-2 text-theme-xs text-gray-500">${L(f.status === 'QUEUED' ? 'film.queued' : 'film.running')}</div>
         <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"><div data-film-bar="${f.id}" class="h-full bg-brand-500 transition-all" style="width:${Math.round((f.progress || 0) * 100)}%"></div></div>` : ''}
       ${f.status === 'ERROR' ? `<div class="mt-2 text-theme-xs text-error-500">${esc(f.error || '')}</div>` : ''}
       <div class="mt-2 flex flex-wrap gap-1.5">
         ${f.status === 'READY' ? `<a class="${BTN}" href="${f.url}&dl=1">${L('film.download')}</a>` : ''}
+        <button data-film-copy="${f.id}" class="${BTN}">${L('film.duplicate')}</button>
         ${live ? '' : `<button data-film-music="${f.id}" class="${BTN}">${L('film.changeMusic')}</button>`}
         ${f.status === 'RUNNING' ? '' : `<button data-film-del="${f.id}" class="${BTN_DANGER}">${L('film.delete')}</button>`}
       </div>
@@ -1563,13 +1619,17 @@ function filmPreview(id) {
   ['play', 'pause', 'ended'].forEach(ev => filmAudio.addEventListener(ev, renderFilms));
   filmAudio.play().catch(e => alert(e.message));
 }
-$('#peopleView').addEventListener('input', e => {
+function onFilmEvent(type, handler) {
+  for (const root of [$('#peopleView'), $('#films')]) root.addEventListener(type, handler);
+}
+onFilmEvent('input', e => {
+  if (e.target.id === 'filmTitle') { films.title = e.target.value; return; }
   const input = e.target, key = input.dataset.timing;
   if (!key) return;
   films.timing[key] = key === 'sync' ? input.checked : (Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : null);
   previewFilm();
 });
-$('#peopleView').addEventListener('change', e => {
+onFilmEvent('change', e => {
   if (editGroup(e, films)) { renderFilms(); return; }
   if (e.target.name === 'filmMusic') films.pick = e.target.value;
   else if (e.target.id === 'filmFrom') films.opts.from = e.target.value;
@@ -1580,9 +1640,11 @@ $('#peopleView').addEventListener('change', e => {
   }
   if (e.target.dataset.filmSrc || ['filmFrom', 'filmTo'].includes(e.target.id)) previewFilm();
 });
-$('#peopleView').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'filmSearchQ') { e.preventDefault(); $('#filmSearchGo').click(); } });
-$('#peopleView').addEventListener('click', e => {
-  const t = e.target, pid = films.pid;
+onFilmEvent('keydown', e => { if (e.key === 'Enter' && e.target.id === 'filmSearchQ') { e.preventDefault(); $('#filmSearchGo').click(); } });
+onFilmEvent('click', e => {
+  const t = e.target, pid = filmOwner();
+  const copy = t.closest('[data-film-copy]');
+  if (copy) { openFilmEditor(films.list.find(f => f.id === +copy.dataset.filmCopy)); return; }
   if (t.id === 'filmNew' || t.id === 'filmNew2') { openFilmEditor(); return; }
   if (editGroup(e, films)) { renderFilms(); return; }
   if (t.id === 'filmFamily' || t.id === 'filmReset') {
@@ -1605,13 +1667,17 @@ $('#peopleView').addEventListener('click', e => {
     return;
   }
   if (t.id === 'filmGo') {
-    const o = films.opts;
+    if (!pid) return;
+    const o = films.opts, ownerBox = films.box;
     if (!o.sources.length) { alert(L('film.needSource')); return; }
     if (o.from && o.to && o.from > o.to) { alert(L('film.badPeriod')); return; }
     t.disabled = true;
     personAction(async () => {
-      await postJSON(`/api/persons/${pid}/memories`, { ...filmFilters(),
-        music: films.pick || null, lang: window.i18n.lang });
+      try {
+        await postJSON(`/api/persons/${pid}/memories`, { ...filmFilters(),
+          title: films.title.trim(), music: films.pick || null, lang: films.lang });
+      } finally { t.disabled = false; }
+      if (films.box !== ownerBox || !t.isConnected) return;
       films.open = false; if (filmAudio) filmAudio.pause(); await loadFilms(); refresh();
     });
     return;
@@ -2366,7 +2432,7 @@ $('#workspaceAdd').onclick = async () => {
 };
 
 // ============ hash router: one section at a time, deep-linkable ============
-const SECTIONS = ['details', 'pulpit', 'zadania', 'kasety', 'media', 'duplikaty', 'timeline', 'osoby', 'szukaj', 'logi', 'info'];
+const SECTIONS = ['films', 'details', 'pulpit', 'zadania', 'kasety', 'media', 'duplikaty', 'timeline', 'osoby', 'szukaj', 'logi', 'info'];
 
 function currentRoute() {
   const parts = location.hash.replace(/^#/, '').split('/').map(decodeURIComponent);
@@ -2419,6 +2485,9 @@ function applyRoute() {
     history.replaceState(null, '', '#' + homeSection);
   }
   let loaded;
+  if (films.box && (r.section !== (films.pid ? 'osoby' : 'films') || r.person !== films.pid || r.review)) {
+    closeFilms();
+  }
   mediaDetails.close();
   if (r.section === 'details') mediaDetails.open(r.mediaId);
   if (r.section !== 'kasety') fromTimeline = null;
@@ -2444,6 +2513,7 @@ function applyRoute() {
     if (r.section === 'duplikaty') loaded = loadDuplicates(false);
     if (r.section === 'osoby') { if (!r.person) { people.person = null; people.merging = false; } loaded = loadPeople(false); }
     if (r.section === 'media') { mediaState.items = []; $('#mediaView').innerHTML = `<p class="text-theme-sm text-gray-400">${L('loading')}</p>`; loaded = loadMedia(true); }
+    if (r.section === 'films') loaded = startFilms(null);
     if (r.section === 'szukaj') loaded = openSearch();
     scroller?.scrollTo({ top: 0 });
   }
@@ -2592,7 +2662,8 @@ function previewFilm() {
   clearTimeout(filmCountTimer);
   const box = $('#filmCount'), go = $('#filmGo');
   if (!box || !go) return;
-  const pid = films.pid, params = filmFilters();
+  const pid = filmOwner(), params = filmFilters();
+  if (!pid) { box.textContent = L('film.choose'); go.disabled = true; return; }
   box.textContent = params.sources.length ? L('loading') : L('film.needSource');
   go.disabled = true;
   if ($('#filmTiming input:invalid')) {
@@ -2621,26 +2692,34 @@ function previewFilm() {
   }, 250);
 }
 
-async function openFilmEditor() {
-  const pid = films.pid;
-  films.groups = [[pid]];
-  films.years = null;
-  films.opts.from = films.opts.to = '';
-  films.mode = 'moment';
-  films.timing = { ...timingDefaults };
+async function openFilmEditor(source = null) {
+  const p = source?.params || {};
+  films.groups = source ? filmGroups(source).map(g => [...g]) : films.pid ? [[films.pid]] : [];
+  films.title = p.custom_title || '';
+  films.lang = p.lang || window.i18n.lang;
+  films.mode = p.people_mode || 'moment';
+  films.opts = {
+    length: p.length || 'medium',
+    sources: mediaSources.filter(k => !p.sources || p.sources.includes(k)),
+    from: p.date_from || '', to: p.date_to || '',
+  };
+  films.years = [...new Set([films.opts.from, films.opts.to].filter(Boolean))].sort();
+  films.timing = { ...timingDefaults, ...p.timing };
   films.timingOpen = false;
-  films.people = null;
   films.open = true;
   films.changing = null;
+  films.pick = source ? p.music || '' : 'auto:sentimental';
+  films.query = '';
+  films.results = null;
+  films.mood = films.pick.startsWith('auto:') ? films.pick.slice(5) : 'sentimental';
   renderFilms();
-  loadMusic();
-  $('#personFilms').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  try {
-    const list = await api('/api/persons/named' + wsQS());
-    if (pid !== films.pid || !films.open) return;
-    films.people = list.sort((a, b) => a.name.localeCompare(b.name));
-    renderFilms();
-  } catch (e) { if (pid === films.pid) alert(e.message); }
+  films.box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  await loadMusic();
+  if (!films.open || !films.pick || films.pick.startsWith('auto:')) return;
+  const track = films.music.tracks.find(t => t.id === films.pick);
+  films.mood = track?.mood || 'search';
+  if (!track) films.results = [{ id: films.pick, title: source?.music?.title || L('film.track') }];
+  renderFilms();
 }
 
 function renderSearchPeople() {

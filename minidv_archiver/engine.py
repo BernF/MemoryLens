@@ -380,10 +380,13 @@ class Engine:
                 "title": m.get("title"), "created_at": m.get("created_at"), "updated_at": m.get("updated_at"),
                 "duration": m.get("duration"), "size": m.get("size"), "error": m.get("error"),
                 "params": {k: v for k, v in (m.get("params") or {}).items() if k != "seed"},
-                "pieces": len(m.get("plan") or []),
+                "pieces": m.get("pieces", len(m.get("plan") or [])),
                 "music": {k: music.get(k) for k in ("id", "title", "artist", "credit", "mood")} if music else None,
                 "url": f"/api/memories/{m['id']}/file?v={m.get('size') or 0}" if m["status"] == "READY" else None,
                 "poster": f"/api/memories/{m['id']}/poster?v={m.get('size') or 0}" if m["status"] == "READY" else None}
+
+    def film_gallery(self, workspace: str) -> list[dict]:
+        return [self._memory_public(m) for m in self.store.film_gallery(workspace)]
 
     def memories_of(self, person_id: int) -> list[dict]:
         return [self._memory_public(m) for m in self.store.memories_of(person_id)]
@@ -420,6 +423,11 @@ class Engine:
                 title = " & ".join(" / ".join(names[pid] for pid in group) for group in groups)
         if "timing" in opts:
             params["timing"] = mem.film_timing(opts["timing"], params.get("people_mode"))
+        custom = opts.get("title", "")
+        if not isinstance(custom, str) or len(custom.strip()) > 120 or any(ord(c) < 32 for c in custom):
+            raise ValueError("Enter a single-line film title of up to 120 characters")
+        if custom.strip():
+            title = params["custom_title"] = custom.strip()
         return p, params, title
 
     def _film_candidates(self, person_id, params, *, preview=False):
