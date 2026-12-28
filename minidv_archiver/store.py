@@ -572,6 +572,25 @@ class JobStore:
             self._conn.execute("INSERT INTO meta (k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
                                (k, v))
 
+    def save_library(self, root, revision, rule):
+        from .libraries import state
+        with self._lock, self._immediate():
+            current = state(self)
+            if current["revision"] != revision:
+                raise RuntimeError("Library settings changed. Reload before saving.")
+            current["rules"][root] = rule
+            current["revision"] += 1
+            self.set_meta("libraries_v1", json.dumps(current))
+
+    def queue_library(self, root, revision):
+        from .libraries import state
+        with self._lock, self._immediate():
+            if state(self)["revision"] != revision:
+                raise RuntimeError("Library settings changed. Reload before scanning.")
+            if self.get_meta("media_library_rescan"):
+                raise RuntimeError("A library scan is already queued.")
+            self.set_meta("media_library_rescan", root)
+
     def preferences(self) -> dict:
         raw = self.get_meta("preferences_v1")
         return json.loads(raw) if raw else {"revision": 0, "overrides": {}}
@@ -1187,8 +1206,8 @@ class JobStore:
 
     def media_paths(self) -> list[dict]:
         with self._lock:
-            return [{"id": r[0], "path": r[1]} for r in
-                    self._conn.execute("SELECT id, path FROM media WHERE parent_id IS NULL")]
+            return [dict(id=r[0], path=r[1], kind=r[2], size=r[3], mtime=r[4]) for r in
+                    self._conn.execute("SELECT id,path,kind,size,mtime FROM media WHERE parent_id IS NULL")]
 
     def media_delete(self, ids: list[int]) -> list[tuple[int, str]]:
         """Delete rows and their clips; returns every (id, path) removed."""

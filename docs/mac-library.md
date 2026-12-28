@@ -60,9 +60,31 @@ network access. Disable it before making the API accessible to other users.
 - A blank face scan time disables the daily schedule. Face settings cannot change
   while a face scan is queued or running. High-performance mode affects priority,
   not the container CPU limit.
-- Library paths are the folders visible inside the container. Host mounts, exclusions
-  and resource limits stay in private Docker configuration. Analysis counts refresh
-  every 15 seconds while Settings is open.
+- Analysis counts refresh every 15 seconds while Settings is open.
+
+### Libraries
+
+In **Settings → Libraries**, each configured Docker path has its own discovery rules.
+Use **Check connection** to verify the container can list the root. An empty result
+can indicate a disconnected share. This check does not verify every file.
+
+1. Choose **Manage** to label or disable a library and select photos, videos or both.
+2. **Browse folders** shows one level at a time. Click a folder name to open it.
+   By default all folders qualify. **Include folder** limits imports to selected
+   folders and their descendants. Remove the last selection to include all folders again.
+   **Exclude** skips a folder tree or individual file. Exclusions take priority.
+3. **Preview import** compares file sizes and timestamps with the catalog using
+   the current draft. It walks the selected folders without decoding or importing
+   media. Estimates can change as files settle. Skipped counts exclude pruned trees.
+4. **Save library** stores rules in the private catalog for the next discovery pass.
+   **Scan now** queues discovery for this library with saved settings. It preserves
+   the regular schedule and never removes missing items. Processing of already
+   queued items remains shared across libraries.
+
+Disabling or excluding content keeps existing catalog items, faces and originals.
+These filters do not restrict access to indexed media. Use Docker for host mounts
+and access control. Nested roots and recognized empty bind mounts are locked.
+Symlinks are skipped. Leave **Remove missing items** off for network shares.
 
 ## Network storage
 

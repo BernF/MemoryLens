@@ -293,14 +293,18 @@ class Engine:
         self.store.set_meta("media_rescan", "1")
         return {"queued": n}
 
-    def _media_pass(self, *, first_pass: bool = False) -> None:
+    def _media_pass(self, *, first_pass: bool = False, only=None) -> None:
         """Process the saved queue first when restarting with pending thumbnails."""
         from . import media_library as ml
         config = settings.effective(self.config, self.store)
         busy = lambda: bool(self.store.capture_job() or self.store.processing_job())  # noqa: E731
         resume = first_pass and bool(self.store.media_pending(limit=1))
         if not resume:
-            res = ml.scan(config, self.store)
+            if only:
+                self._media_report("scan", 0, 0, only)
+                res = ml.scan(config, self.store, only=only)
+            else:
+                res = ml.scan(config, self.store)
             if res["removed"]:
                 self._drop_faces(ml.MEDIA_TAPE, [str(i) for i in res["removed"]])
         ml.process_pending(config, self.store, busy=busy, report=self._media_report)
@@ -316,7 +320,7 @@ class Engine:
             for parent in ml.split_long_videos(config, self.store, busy=busy,
                                                report=self._media_report):
                 self._drop_faces(ml.MEDIA_TAPE, [str(parent)])   # its clips get scanned instead
-        if not resume:
+        if not resume and not only:
             self.store.set_meta("media_scanned_at", now())
         self._media_report_idle()
 
@@ -332,6 +336,7 @@ class Engine:
             try:
                 config = settings.effective(self.config, self.store)
                 manual = self.store.get_meta("media_rescan") == "1"
+                target = self.store.get_meta("media_library_rescan")
                 last = self.store.get_meta("media_scanned_at")
                 # Keep the existing deadline on restart, including deployment during analysis.
                 if first_pass and config.media_auto:
@@ -339,11 +344,15 @@ class Engine:
                     if self.store.media_pending(limit=1):
                         retry_at = time.time()
                 due = time.time() >= retry_at if retry_at else settings.scan_due(config, last, time.time())
-                if ml.roots(config) and (manual or (config.media_auto and due)):
+                if ml.roots(config) and (manual or target or (config.media_auto and due)):
                     if manual:
                         self.store.set_meta("media_rescan", "0")
                     resume = bool(retry_at) and not manual
-                    self._media_pass(first_pass=resume)
+                    if target and not manual:
+                        self.store.set_meta("media_library_rescan", "")
+                        self._media_pass(only=target)
+                    else:
+                        self._media_pass(first_pass=resume)
                     backlog = self.store.media_counts()
                     retry_at = time.time() + 5 if backlog["new"] or backlog["proxies_pending"] else 0
             except Exception as exc:  # noqa: BLE001 - the indexer must never die

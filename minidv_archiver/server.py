@@ -125,9 +125,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 return self.wfile.write(data)
-            if path == "/api/settings":
+            if path in ("/api/settings", "/api/settings/libraries"):
                 if not settings.local_access(CONFIG, self.headers):
                     return self.json({"error": "Local settings are disabled."}, 403)
+                if path.endswith("/libraries"):
+                    from . import libraries
+                    return self.json(libraries.describe(CONFIG, ENGINE.store))
                 return self.json(settings.describe(CONFIG, ENGINE.store))
             if path == "/api/archive/status":
                 modes = {"memory", "media", "faces", "vision", "basket"}
@@ -326,14 +329,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         try:
-            if path == "/api/settings":
+            if path in ("/api/settings", "/api/settings/libraries"):
                 if (not settings.local_access(CONFIG, self.headers)
                         or self.headers.get("X-MemoryLens-Settings") != "1"
                         or self.headers.get_content_type() != "application/json"):
                     return self.json({"error": "Local settings request denied."}, 403)
-                if not 0 < int(self.headers.get("Content-Length", "0")) <= 4096:
+                limit = 131072 if path.endswith("/libraries") else 4096
+                if not 0 < int(self.headers.get("Content-Length", "0")) <= limit:
                     return self.json({"error": "Invalid settings request size."}, 400)
                 try:
+                    if path.endswith("/libraries"):
+                        from . import libraries
+                        try:
+                            return self.json(libraries.request(CONFIG, ENGINE.store, self.body()))
+                        except ValueError as exc:
+                            return self.json({"error": str(exc)}, 400)
                     return self.json(settings.update(CONFIG, ENGINE.store, self.body()))
                 except RuntimeError as exc:
                     return self.json({"error": str(exc)}, 409)

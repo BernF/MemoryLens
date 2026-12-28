@@ -55,12 +55,10 @@ async function openSettings() {
         <span role="status" class="${muted}"></span>
       </div>
     </form>
-    <div class="settings-grid">
-      <section class="${card}">
-        <h3 class="mb-2 font-semibold">Library paths</h3>
-        <p class="${muted}">Container paths. Host folders and exclusions are managed in Docker.</p>
-        <div class="my-3 flex flex-wrap gap-2">${state.libraries.map(path =>
-          `<code class="rounded-lg bg-gray-100 px-3 py-1 dark:bg-white/[0.06]">${esc(path)}</code>`).join('') || 'No library configured'}</div>
+    <section class="${card}">
+        <h3 class="mb-2 font-semibold">Libraries</h3>
+        <p class="${muted}">Manage discovery inside read-only Docker mounts. Changes apply to the next scan and keep existing items and faces.</p>
+        <div data-libraries>Loading…</div>
         <p class="${muted}">Last library scan · ${state.last_scan ? esc(new Date(state.last_scan).toLocaleString()) : 'None yet'}</p>
       </section>
       <section class="${card}">
@@ -68,7 +66,8 @@ async function openSettings() {
         <div data-analysis class="space-y-2">Loading…</div>
         <a href="#szukaj" class="mt-3 inline-flex text-brand-500 hover:underline">Open Search →</a>
       </section>
-    </div>`;
+    `;
+  mountLibraries(root.querySelector("[data-libraries]"));
   const form = root.querySelector('form'), inputs = form.elements;
   const feedback = form.querySelector('[role=status]'), save = form.querySelector('[type=submit]');
   const read = () => Object.fromEntries(Object.keys(state.values).map(key => {
