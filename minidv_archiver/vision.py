@@ -369,6 +369,10 @@ def _usable(rgb, np) -> tuple[bool, object]:
     return (sd >= 6 and 18 <= m <= 240), small
 
 
+class _NoSampledFrames(OSError):
+    """The fps filter emitted nothing, possibly because the clip is very short."""
+
+
 def sample_frames(path: str, *, photo: bool, step: float, max_gap: float, nice: bool = True, on_decode_error=None):
     """Yield (t, t_end, rgb SIZE x SIZE) of the frames worth analysing: the first
     usable one, then each that differs from the last analysed or comes ``max_gap``
@@ -385,8 +389,20 @@ def sample_frames(path: str, *, photo: bool, step: float, max_gap: float, nice: 
     pre = (["nice", "-n", "19"] if nice and shutil.which("nice") else [])
     if pre and shutil.which("ionice"):
         pre += ["ionice", "-c", "3"]
-    cmd = pre + ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-i", path, "-an", "-sn", "-vf",
-                 f"fps=1/{step},scale={SIZE}:{SIZE}:flags=bicubic", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
+    cmd = pre + ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-i", path, "-an", "-sn"]
+    scale = f"scale={SIZE}:{SIZE}:flags=bicubic"
+    output = ["-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
+    try:
+        yield from _decode_frames(cmd + ["-vf", f"fps=1/{step}," + scale] + output,
+                                  np, step, max_gap, on_decode_error)
+    except _NoSampledFrames:
+        # Short clips can end before fps emits a frame. Inspect the source frames
+        # directly, keeping one usable view of the clip and the same quality gate.
+        fallback = cmd + ["-vf", scale, "-frames:v", "120", "-fps_mode", "passthrough"] + output
+        yield from _decode_frames(fallback, np, step, max_gap, on_decode_error, single=True)
+
+
+def _decode_frames(cmd, np, step, max_gap, on_decode_error, single=False):
     size = SIZE * SIZE * 3
     # ffmpeg can report broken frames at -v error but still exit successfully.
     # Drain stderr concurrently so even a badly damaged clip cannot block stdout.
@@ -400,7 +416,7 @@ def sample_frames(path: str, *, photo: bool, step: float, max_gap: float, nice: 
         reader = threading.Thread(target=drain_errors, daemon=True)
         reader.start()
         try:
-            yield from _read_frames(proc, np, size, step, max_gap)
+            yield from _read_frames(proc, np, size, step, max_gap, single)
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -408,7 +424,7 @@ def sample_frames(path: str, *, photo: bool, step: float, max_gap: float, nice: 
             reader.join()
 
 
-def _read_frames(proc, np, size, step, max_gap):
+def _read_frames(proc, np, size, step, max_gap, single=False):
     held = None                                  # [t, t_end, rgb, grey] of the picture being followed
     i = 0
     while True:
@@ -418,6 +434,10 @@ def _read_frames(proc, np, size, step, max_gap):
         t, i = i * step, i + 1
         rgb = np.frombuffer(buf, np.uint8).reshape(SIZE, SIZE, 3)
         ok, g = _usable(rgb, np)
+        if single:
+            if ok and held is None:
+                held = [0.0, step, rgb, g]
+            continue
         if held and ok and float(np.abs(g - held[3]).mean()) <= 10 and t - held[0] < max_gap:
             held[1] = t + step                # same picture goes on
             continue
@@ -429,7 +449,7 @@ def _read_frames(proc, np, size, step, max_gap):
     if proc.wait() != 0:
         raise OSError("FFmpeg could not finish decoding video")
     if not i:
-        raise OSError("Video produced no frames")
+        raise _NoSampledFrames("Video produced no frames")
     if held:
         yield held[0], held[1], held[2]
 
