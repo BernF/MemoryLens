@@ -234,6 +234,7 @@
     'frame.fwd1': '1 frame forward (.)', 'frame.fwd5': '5 frames forward (Shift + .)', 'frame.keys': ', / . = one frame · Shift = 5',
     'build.mode.faces': 'FACES', 'build.facesLabel': 'Face recognition',
     'build.mode.memory': 'FILM',
+    'build.mode.speech': 'AUDIO', 'build.speechLabel': 'Speech recognition', 'build.st.RETRY': 'waiting to retry',
     'build.mode.vision': 'SEARCH', 'build.mode.basket': 'BASKET', 'build.visionLabel': 'Picture analysis (Search)',
     'search.title': 'Search the recordings', 'search.scent': 'What\'s in the recordings and photos — recognised on this computer, in the background.',
     'search.speech': 'Spoken words',
