@@ -41,7 +41,7 @@ const mediaDetails = (function detailsPage() {
 
   function renderMeta() {
     const m = state.media;
-    const info = [m.date ? [m.date, m.time].filter(Boolean).join(' ') : L('tl.noDate'), m.camera,
+    const info = [m.date ? [m.date, m.time].filter(Boolean).join(' ') : L('tl.noDate'), !window.archiveOnly && m.camera,
       m.width && m.height && `${m.width} × ${m.height}`, m.duration && mmss(Math.round(m.duration))];
     $('#detailsMeta').innerHTML = `<div class="stack"><div>${esc(m.album)}</div>
       <div>${esc(info.filter(Boolean).join(' · '))}</div>

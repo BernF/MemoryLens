@@ -171,6 +171,9 @@ class Config:
     vision_tag_margin: float = float(os.getenv("MINIDV_VISION_TAG_MARGIN", "0.005"))
     vision_event_support: int = int(os.getenv("MINIDV_VISION_EVENT_SUPPORT", "2"))
 
+    # Presentation only. Keep capture and existing library data intact.
+    archive_only: bool = os.getenv("MEMORYLENS_ARCHIVE_ONLY", "").lower() in ("1", "true", "yes", "on")
+
     @property
     def tapes(self) -> Path:
         return self.storage / "tapes"
@@ -186,4 +189,3 @@ class Config:
     def ensure_dirs(self) -> None:
         for name in ("tapes", "working", "failed", "logs", "tmp", "state", "faces"):
             (self.storage / name).mkdir(parents=True, exist_ok=True)
-

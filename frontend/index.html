@@ -4,6 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MiniDV Archiver</title>
+  <script src="/api/ui.js"></script>
+  <script>
+    if (window.archiveOnly) {
+      document.documentElement.classList.add('archive-only');
+      document.title = 'MemoryLens';
+    }
+  </script>
+  <style>
+    .archive-only .capture-only { display: none !important; }
+  </style>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
@@ -54,14 +64,14 @@
     <div class="flex items-center gap-2.5 py-6">
       <img src="/favicon.svg" width="36" height="36" class="h-9 w-9 rounded-lg" alt="">
       <span>
-        <span class="block font-bold leading-tight text-gray-800 dark:text-white/90">MiniDV Archiver</span>
-        <span class="block text-[11px] font-mono text-gray-400" data-i18n="app.subtitle">IEEE 1394 · lossless</span>
+        <span data-i18n="app.name" class="block font-bold leading-tight text-gray-800 dark:text-white/90"></span>
+        <span class="block text-[11px] font-mono text-gray-400" data-i18n="app.subtitle"></span>
       </span>
     </div>
     <nav class="mt-2 flex flex-col overflow-y-auto no-scrollbar">
       <h3 class="mb-3 text-xs font-medium uppercase leading-5 text-gray-400" data-i18n="nav.menu">Menu</h3>
       <ul class="flex flex-col gap-1">
-        <li><a href="#pulpit" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
+        <li class="capture-only"><a href="#pulpit" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M5.5 3.25C4.26 3.25 3.25 4.26 3.25 5.5V9C3.25 10.24 4.26 11.25 5.5 11.25H9C10.24 11.25 11.25 10.24 11.25 9V5.5C11.25 4.26 10.24 3.25 9 3.25H5.5ZM5.5 12.75C4.26 12.75 3.25 13.76 3.25 15V18.5C3.25 19.74 4.26 20.75 5.5 20.75H9C10.24 20.75 11.25 19.74 11.25 18.5V15C11.25 13.76 10.24 12.75 9 12.75H5.5ZM12.75 5.5C12.75 4.26 13.76 3.25 15 3.25H18.5C19.74 3.25 20.75 4.26 20.75 5.5V9C20.75 10.24 19.74 11.25 18.5 11.25H15C13.76 11.25 12.75 10.24 12.75 9V5.5ZM15 12.75C13.76 12.75 12.75 13.76 12.75 15V18.5C12.75 19.74 13.76 20.75 15 20.75H18.5C19.74 20.75 20.75 19.74 20.75 18.5V15C20.75 13.76 19.74 12.75 18.5 12.75H15Z"/></svg>
           <span class="menu-item-text" data-i18n="sec.pulpit">Pulpit</span></a></li>
         <li><a href="#timeline" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
@@ -76,13 +86,13 @@
         <li><a href="#zadania" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 8.25a3.75 3.75 0 100 7.5 3.75 3.75 0 000-7.5zM9.75 12a2.25 2.25 0 114.5 0 2.25 2.25 0 01-4.5 0z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M11.98 1.25c-.86 0-1.57 0-2.15.05-.6.05-1.13.15-1.62.42a3.75 3.75 0 00-1.44 1.44c-.24.42-.35.88-.4 1.4l-.02.16-.14.08-.14-.08a3.75 3.75 0 00-5.12 1.37c-.28.48-.38 1.02-.43 1.62-.05.58-.05 1.29-.05 2.15v.03c0 .86 0 1.57.05 2.15.05.6.15 1.14.43 1.62a3.75 3.75 0 001.37 1.37l.14.08.14.08.02.16c.05.52.16.98.4 1.4a3.75 3.75 0 001.44 1.44c.49.27 1.02.37 1.62.42.58.05 1.29.05 2.15.05h.04c.86 0 1.57 0 2.15-.05.6-.05 1.13-.15 1.62-.42a3.75 3.75 0 001.44-1.44c.24-.42.35-.88.4-1.4l.02-.16.14-.08.14.08a3.75 3.75 0 005.12-1.37c.28-.48.38-1.02.43-1.62.05-.58.05-1.29.05-2.15v-.04c0-.85 0-1.56-.05-2.14-.05-.6-.15-1.14-.43-1.62a3.75 3.75 0 00-1.37-1.37l-.14-.08-.14-.08-.02-.16a3.86 3.86 0 00-.4-1.4 3.75 3.75 0 00-1.44-1.44c-.49-.27-1.02-.37-1.62-.42-.58-.05-1.29-.05-2.15-.05h-.04z"/></svg>
           <span class="menu-item-text" data-i18n="sec.zadania">Zadania</span><span id="navJobs" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
-        <li><a href="#kasety" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
+        <li class="capture-only"><a href="#kasety" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M3.25 7A3.75 3.75 0 017 3.25h10A3.75 3.75 0 0120.75 7v10A3.75 3.75 0 0117 20.75H7A3.75 3.75 0 013.25 17V7zM7 4.75A2.25 2.25 0 004.75 7v10A2.25 2.25 0 007 19.25h10A2.25 2.25 0 0019.25 17V7A2.25 2.25 0 0017 4.75H7z"/><path d="M8 8.75a.75.75 0 100 1.5.75.75 0 000-1.5zM8 13.75a.75.75 0 100 1.5.75.75 0 000-1.5zM15.25 9.5a.75.75 0 011.5 0 .75.75 0 01-1.5 0zM16 13.75a.75.75 0 100 1.5.75.75 0 000-1.5zM10 12a2 2 0 114 0 2 2 0 01-4 0z"/></svg>
           <span class="menu-item-text" data-i18n="sec.kasety">Kasety</span><span id="navTapes" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
         <li><a href="#media" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M9.07 3.25a2.25 2.25 0 00-1.95 1.13l-.8 1.37H5A2.75 2.75 0 002.25 8.5v9A2.75 2.75 0 005 20.25h14a2.75 2.75 0 002.75-2.75v-9A2.75 2.75 0 0019 5.75h-1.32l-.8-1.37a2.25 2.25 0 00-1.95-1.13H9.07zM8.42 5.13a.75.75 0 01.65-.38h5.86c.27 0 .51.14.65.38l1.02 1.74c.13.23.38.38.65.38H19c.69 0 1.25.56 1.25 1.25v9c0 .69-.56 1.25-1.25 1.25H5c-.69 0-1.25-.56-1.25-1.25v-9c0-.69.56-1.25 1.25-1.25h1.75c.27 0 .52-.15.65-.38l1.02-1.74zM12 9.25a3.75 3.75 0 100 7.5 3.75 3.75 0 000-7.5zM9.75 13a2.25 2.25 0 114.5 0 2.25 2.25 0 01-4.5 0z"/></svg>
           <span class="menu-item-text" data-i18n="sec.media">Zdjęcia i filmy</span><span id="navMedia" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
-        <li><a href="#duplikaty" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
+        <li class="capture-only"><a href="#duplikaty" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M9 3.25A2.75 2.75 0 006.25 6v.25H6A2.75 2.75 0 003.25 9v9A2.75 2.75 0 006 20.75h9A2.75 2.75 0 0017.75 18v-.25H18A2.75 2.75 0 0020.75 15V6A2.75 2.75 0 0018 3.25H9zM16.25 15c0 .69-.56 1.25-1.25 1.25H6c-.69 0-1.25-.56-1.25-1.25V9c0-.69.56-1.25 1.25-1.25h9c.69 0 1.25.56 1.25 1.25v6zm1.5-1.25V9A2.75 2.75 0 0015 6.25H7.75V6c0-.69.56-1.25 1.25-1.25h9c.69 0 1.25.56 1.25 1.25v9c0 .69-.56 1.25-1.25 1.25h-.25z"/></svg>
           <span class="menu-item-text" data-i18n="sec.duplikaty">Duplikaty</span></a></li>
         <li><a href="#logi" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
@@ -93,7 +103,7 @@
           <span class="menu-item-text" data-i18n="sec.info">Informacje</span></a></li>
       </ul>
     </nav>
-    <div id="sideCam" class="mt-auto py-4 text-[11px] font-mono text-gray-400 whitespace-pre-line">—</div>
+    <div id="sideCam" class="capture-only mt-auto py-4 text-[11px] font-mono text-gray-400 whitespace-pre-line">—</div>
   </aside>
   <div class="fixed inset-0 z-999 bg-gray-900/50 lg:hidden" x-show="sidebarToggle" @click="sidebarToggle=false" x-cloak></div>
 
@@ -105,13 +115,13 @@
       <button @click.prevent="sidebarToggle=!sidebarToggle" class="rounded-lg border border-gray-200 p-2 dark:border-gray-800 lg:hidden">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" class="fill-current"><path d="M3 6.75A.75.75 0 013.75 6h16.5a.75.75 0 010 1.5H3.75A.75.75 0 013 6.75zM3 12a.75.75 0 01.75-.75h16.5a.75.75 0 010 1.5H3.75A.75.75 0 013 12zm0 5.25a.75.75 0 01.75-.75h16.5a.75.75 0 010 1.5H3.75a.75.75 0 01-.75-.75z"/></svg>
       </button>
-      <h1 id="hdrLoc" class="truncate font-semibold text-gray-800 dark:text-white/90">MiniDV Archiver</h1>
+      <h1 id="hdrLoc" class="truncate font-semibold text-gray-800 dark:text-white/90"></h1>
       <div class="ml-auto flex items-center gap-2.5">
         <select id="workspacePick" data-i18n-title="workspace.label" title="Workspace"
           class="h-9 max-w-[9rem] rounded-lg border border-gray-200 bg-white px-2 text-theme-xs font-medium text-gray-600 dark:border-gray-800 dark:bg-white/[0.06] dark:text-gray-300"></select>
         <button id="workspaceAdd" data-i18n-title="workspace.addTitle" title="Nowy workspace"
           class="rounded-lg border border-gray-200 px-2 py-1.5 text-theme-xs font-medium text-gray-600 hover:border-brand-500 hover:text-brand-500 dark:border-gray-800 dark:text-gray-300">+</button>
-        <span id="camPill" class="inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-500 dark:border-gray-800 dark:text-gray-400" data-i18n="cam.pill.connecting">ŁĄCZENIE…</span>
+        <span id="camPill" class="capture-only inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-500 dark:border-gray-800 dark:text-gray-400" data-i18n="cam.pill.connecting">ŁĄCZENIE…</span>
         <span id="diskPill" class="hidden sm:inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-mono text-gray-500 dark:border-gray-800 dark:text-gray-400">—</span>
         <select id="langPick" data-i18n-title="lang.label" title="Język"
           class="h-9 rounded-lg border border-gray-200 bg-white px-2 text-theme-xs font-medium text-gray-600 dark:border-gray-800 dark:bg-white/[0.06] dark:text-gray-300">
@@ -130,7 +140,7 @@
       <div class="mx-auto max-w-(--breakpoint-2xl) space-y-6 p-4 md:p-6">
 
         <!-- Pulpit -->
-        <section id="pulpit" class="scroll-mt-24 space-y-6">
+        <section id="pulpit" class="capture-only scroll-mt-24 space-y-6">
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 md:gap-6">
             <div class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
               <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100 text-brand-500 dark:bg-gray-800">
@@ -348,7 +358,7 @@
               <button id="tlSourcesBtn" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-theme-xs font-medium text-gray-700 hover:border-brand-500 dark:border-gray-600 dark:bg-white/[0.06] dark:text-gray-200">
                 <span data-i18n="tl.sources">Źródła</span>: <span id="tlSourcesLabel"></span> ▾</button>
               <div id="tlSourcesMenu" class="absolute right-0 z-30 mt-1 hidden w-44 rounded-xl border border-gray-200 bg-white p-1.5 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
-                <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-theme-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.06]"><input type="checkbox" data-src="dv" class="h-4 w-4 accent-brand-500"> <span data-i18n="tl.src.dv">MiniDV</span></label>
+                <label class="capture-only flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-theme-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.06]"><input type="checkbox" data-src="dv" class="h-4 w-4 accent-brand-500"> <span data-i18n="tl.src.dv">MiniDV</span></label>
                 <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-theme-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.06]"><input type="checkbox" data-src="video" class="h-4 w-4 accent-brand-500"> <span data-i18n="tl.src.video">Wideo</span></label>
                 <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-theme-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.06]"><input type="checkbox" data-src="photo" class="h-4 w-4 accent-brand-500"> <span data-i18n="tl.src.photo">Zdjęcia</span></label>
               </div>
@@ -403,7 +413,7 @@
               <p data-i18n-html="about.licenseText"><b class="text-gray-800 dark:text-white/90">MIT</b> — kod jest wolny: można go używać, modyfikować i rozpowszechniać, także komercyjnie, zachowując notę o prawach autorskich. Pełny tekst w pliku <span class="font-mono">LICENSE</span> repozytorium.</p>
               <p class="mt-1.5" data-i18n-html="about.credits">Dashboard oparty na <a class="text-brand-500 hover:underline" href="https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template" target="_blank" rel="noopener">TailAdmin</a> (MIT), Alpine.js (MIT), Tailwind CSS (MIT).</p>
             </div>
-            <p class="text-theme-xs text-gray-400" data-i18n="about.tools">Narzędzia zewnętrzne w runtime: dvgrab, ffmpeg, zstd, linux‑firewire‑utils.</p>
+            <p class="capture-only text-theme-xs text-gray-400" data-i18n="about.tools">Narzędzia zewnętrzne w runtime: dvgrab, ffmpeg, zstd, linux‑firewire‑utils.</p>
           </div>
         </section>
 
