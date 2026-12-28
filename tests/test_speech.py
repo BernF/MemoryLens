@@ -81,3 +81,52 @@ def test_speech_jobs(tmp_path):
     assert not store.list_builds()
     store.close()
     db.close()
+
+
+def test_alignment_retry_discards_partial_words_and_clips_padding():
+    import pytest
+    from types import SimpleNamespace
+    np = pytest.importorskip("numpy")
+    calls = []
+
+    def segment(word, start, end):
+        return SimpleNamespace(words=[SimpleNamespace(word=word, start=start, end=end)])
+
+    def segments():
+        if len(calls) == 1:
+            yield segment("partial", 0, .5)
+            raise IndexError("boolean index did not match indexed array along axis 0")
+        yield segment("real", .5, 1.2)
+        yield segment("padding", 1.1, 1.4)
+
+    def transcribe(samples, **options):
+        calls.append(len(samples))
+        assert not options["vad_filter"] and options["word_timestamps"]
+        return segments(), None
+
+    model = SimpleNamespace(transcribe=transcribe)
+    assert speech._words(model, np.zeros(speech.RATE), 300) == [[300.5, 301, "real"]]
+    assert calls == [speech.RATE, speech.RATE * 2]
+
+
+def test_strict_decode_falls_back_once_and_keeps_timeline(monkeypatch):
+    import io
+    import pytest
+    from unittest.mock import MagicMock
+    pytest.importorskip("numpy")
+    calls = []
+
+    def start(cmd, **kw):
+        calls.append(cmd)
+        proc = MagicMock()
+        proc.__enter__.return_value = proc
+        proc.stdout = io.BytesIO(bytes(32))
+        proc.wait.return_value = int("-xerror" in cmd)
+        return proc
+
+    monkeypatch.setattr(speech.subprocess, "Popen", start)
+    monkeypatch.setattr(speech.subprocess, "check_output", lambda *args, **kw: b"0")
+    monkeypatch.setattr(speech, "_words", lambda *args: [[0, 1, "once"]])
+    assert speech.transcribe(None, "video") == [[0, 1, "once"]]
+    assert len(calls) == 2 and "-xerror" in calls[0] and "-xerror" not in calls[1]
+    assert "aresample=16000:async=1:first_pts=0" in calls[1]

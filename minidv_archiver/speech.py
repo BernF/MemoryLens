@@ -40,7 +40,6 @@ def load_model(config):
 
 
 def transcribe(model, path):
-    import numpy as np
     if not path:
         raise FileNotFoundError()
     probe = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a:0",
@@ -48,23 +47,62 @@ def transcribe(model, path):
                                     stderr=subprocess.DEVNULL, timeout=60)
     if not probe.strip():
         return []
-    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", "1", "-i", str(path),
-           "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"]
+    try:
+        return _decode(model, path, strict=True)
+    except _DecodeError:
+        # Discard the entire partial result. Preserve gaps so timestamps still
+        # refer to the original video even when AAC packets cannot be decoded.
+        return _decode(model, path, strict=False)
+
+
+class _DecodeError(RuntimeError):
+    pass
+
+
+def _words(model, samples, offset):
+    import numpy as np
+    duration = len(samples) / RATE
+
+    def aligned(audio):
+        segments, _ = model.transcribe(audio, language="en", beam_size=3, temperature=0,
+                                       condition_on_previous_text=False, word_timestamps=True,
+                                       vad_filter=False)
+        # Iteration itself can fail. Do not retain a partial chunk on retry.
+        return [w for segment in segments for w in segment.words or ()]
+
+    try:
+        words = aligned(samples)
+    except IndexError as exc:
+        if "boolean index did not match" not in str(exc):
+            raise
+        # A tiny final window can leave Whisper with no alignment indices.
+        words = aligned(np.pad(samples, (0, RATE)))
+    return [[round(offset + w.start, 2), round(offset + min(duration, w.end), 2), w.word.strip()]
+            for w in words if 0 <= w.start < duration and w.end >= w.start]
+
+
+def _decode(model, path, *, strict):
+    import numpy as np
+    cmd = ["ffmpeg", "-nostdin", "-v", "error"]
+    if strict:
+        cmd.append("-xerror")
+    cmd += ["-threads", "1", "-i", str(path), "-map", "0:a:0", "-vn"]
+    if not strict:
+        cmd += ["-af", f"aresample={RATE}:async=1:first_pts=0"]
+    cmd += ["-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"]
     words = []
     offset = 0
+    chunk = 2 * RATE * 300
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         try:
-            while raw := proc.stdout.read(2 * RATE * 300):
+            while raw := proc.stdout.read(chunk):
+                if len(raw) < chunk and proc.wait():
+                    raise _DecodeError("Audio decode failed")
                 samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
-                segments, _ = model.transcribe(samples, language="en", beam_size=3, temperature=0,
-                                              condition_on_previous_text=False, word_timestamps=True,
-                                              vad_filter=False)
-                for segment in segments:
-                    for w in segment.words or ():
-                        words.append([round(offset + w.start, 2), round(offset + w.end, 2), w.word.strip()])
+                words.extend(_words(model, samples, offset))
                 offset += len(samples) / RATE
             if proc.wait() or not offset:
-                raise RuntimeError("Audio decode failed")
+                raise _DecodeError("Audio decode failed")
         finally:
             if proc.poll() is None:
                 proc.kill()

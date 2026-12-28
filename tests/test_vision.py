@@ -451,3 +451,15 @@ def test_archive_vocabulary_is_well_formed():
         assert all(isinstance(tag[field], str) and tag[field] for field in ("id", "en", "cat"))
         assert isinstance(tag["prompts"], list) and tag["prompts"]
         assert all(isinstance(prompt, str) and prompt for prompt in tag["prompts"])
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("pattern,expected", [("testsrc2", 1), ("color=black", 0)])
+def test_subsecond_clip_keeps_quality_filter(tmp_path, pattern, expected):
+    video = tmp_path / "short.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", pattern,
+                    "-t", "0.3", "-c:v", "mpeg4", str(video)], check=True)
+    frames = list(vision.sample_frames(str(video), photo=False, step=2, max_gap=10, nice=False))
+    assert len(frames) == expected
+    if frames:
+        assert frames[0][0] == 0
