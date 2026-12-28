@@ -348,9 +348,7 @@
     'log.opt.capture': '▶ capture {tape}',
 
     // about
-    'about.title': 'About',
-    'about.intro': '<b class="text-gray-800 dark:text-white/90">MiniDV Archiver</b> — lossless capture and archival of MiniDV / DV tapes over FireWire (IEEE&nbsp;1394), with a panel for reviewing what you captured. The master is always the raw DV stream, <span class="font-mono">zstd</span>-compressed and verified byte-for-byte.',
-    'about.contact': 'Author · contact',
+    'about.title': 'About MemoryLens',
     'about.license': 'License',
     'about.licenseText': '<b class="text-gray-800 dark:text-white/90">MIT</b> — the code is free: use, modify and redistribute it, commercially too, keeping the copyright notice. Full text in the repository <span class="font-mono">LICENSE</span> file.',
     'about.credits': 'Dashboard based on <a class="text-brand-500 hover:underline" href="https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template" target="_blank" rel="noopener">TailAdmin</a> (MIT), Alpine.js (MIT), Tailwind CSS (MIT).',
@@ -394,7 +392,6 @@
       'tl.undatedNote': '{n} items without dates',
       'tl.openInTapes': 'Open in library',
       'flag.badClock': 'Check date',
-      'about.intro': '<b>MemoryLens</b> helps you find people and moments in your photo and video archive and turn them into films.',
     });
   }
 
