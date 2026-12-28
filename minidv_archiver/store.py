@@ -1263,6 +1263,22 @@ class JobStore:
                                    (memory_id,)).fetchone()
         return self._mem(r) if r else None
 
+    def film_gallery(self, workspace: str) -> list[dict]:
+        """List film cards without reading each full render plan into Python."""
+        cols = [c for c in self._MEM_COLS if c not in ("plan", "path")]
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {', '.join(cols)}, json_array_length(plan) FROM memories "
+                "WHERE workspace=? ORDER BY id DESC", (workspace,)).fetchall()
+        films = []
+        for row in rows:
+            item = dict(zip(cols, row))
+            for key in ("params", "music"):
+                item[key] = json.loads(item[key]) if item[key] else None
+            item["pieces"] = row[-1] or 0
+            films.append(item)
+        return films
+
     def memories_of(self, person_id: int) -> list[dict]:
         with self._lock:
             rows = self._conn.execute(f"SELECT {', '.join(self._MEM_COLS)} FROM memories WHERE person_id=? "

@@ -176,6 +176,11 @@ involved.
 - **A person's own timeline**: their faces on a date axis, scaled from the first to the last recording.
   - Tap a cluster to review, play or remove each face.
   - Fix a recording's date, or mark it *unknown* to keep it off every timeline.
+- **Films** lists the current workspace’s films, newest first. Choose **Make a film** and select
+  people, or start on a person’s profile to preselect them. The first person also keeps the film
+  on their profile. Enter an optional title for the opening and end cards or leave it blank to use
+  the selected names. **Duplicate settings** opens an editable draft. Creating it picks moments
+  again and leaves the original film untouched.
 - **🎬 Make a film** about a person, in the spirit of the iPhone's Memories:
   - choose about 1, 2, 3, 5, 10 or 15 minutes. Longer films can use extra photos and continue with the original sound after the music ends. Limited matches may give a shorter result.
   - it picks the moments where their face is seen best, spread over the whole period (or the years you choose), from MiniDV, videos and photos;
@@ -451,7 +456,7 @@ call until they report `QUEUED` → `RUNNING` → `READY`.
 `/api/faces/thumb/{face_id}.jpg` · `/api/faces/suggestions` ·
 `/api/media/status` · `/api/media/albums` · `/api/media/album?name=…` · `/api/media/{id}` ·
 `/api/media/{id}/thumb.jpg|view|video|original`. `/api/timeline*` also takes `?source=dv|media` ·
-`/api/persons/{id}/memories` (films about a person) · `/api/memories/{id}/file` (`?dl=1` downloads) ·
+`/api/memories` (workspace films) · `/api/persons/{id}/memories` (films about a person) · `/api/memories/{id}/file` (`?dl=1` downloads) ·
 `/api/memories/{id}/poster` · `/api/music` (built-in, own and fetched tracks, by mood) ·
 `/api/music/search?q=…` (free music on Openverse) · `/api/music/{id}/audio` (preview) ·
 `/api/vision/status` · `/api/vision/tags` · `/api/vision/frame/{tape}/{scene}/{t}.jpg` ·
