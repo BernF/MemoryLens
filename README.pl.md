@@ -190,8 +190,8 @@ Wszystko działa na Twoim własnym Linuksie, bez chmury.
 ### 🔍 Szukaj w tym, co jest na nagraniach
 
 - **Opisz albo wybierz.** *„staw”*, *„stary monitor CRT i kable”*, *„dzieci na sankach”*, *„Włochy”* — po
-  polsku albo po angielsku. Albo zaznacz tagi (113 w grupach: wydarzenia, miejsca, w domu, przedmioty,
-  pojazdy, zwierzęta, kraje i zabytki) — jedno kliknięcie to *musi być*, drugie *nie może być*.
+  polsku albo po angielsku. Albo wybierz spośród 173 tagów, w tym wydarzeń rodzinnych,
+  zwierząt, sportów, jeździectwa, podróży i pór roku — jedno kliknięcie to *musi być*, drugie *nie może być*.
 - **Zawężanie**: MiniDV / VHS-DVD / filmy / zdjęcia, okres, osoby, które muszą być wszystkie, i osoby,
   których ma nie być.
 - **Wyniki to chwile**, nie tylko pliki: *▶ 0:42–1:10* odtwarza od tego miejsca, ＋ odkłada do kosza.
@@ -380,8 +380,8 @@ Wszystko ustawiasz zmiennymi środowiskowymi: w `.env` przy Dockerze albo w
 | `MINIDV_VISION_CPUS` / `MINIDV_VISION_MEM` | `1.5` / `6g` | ile maszyny może najwyżej zająć analiza dla *Szukaj* |
 | `MINIDV_VISION_THREADS` | `2` | wątki onnx na klatkę w ramach tego limitu |
 | `MINIDV_VISION_STEP` / `MINIDV_VISION_MAX_GAP` | `2` / `10` | co ile sekund oglądana jest klatka / najrzadziej tyle sekund między analizami, nawet bez zmiany obrazu |
-| `MINIDV_VISION_TAG` | `0.105` | jak bardzo klatka musi pasować do opisu tagu, żeby go dostać |
-| `MINIDV_VISION_TAG_STRONG` / `MINIDV_VISION_TAG_MARGIN` / `MINIDV_VISION_EVENT_SUPPORT` | `0.125` / `0.005` / `2` | etap 2: tak mocne trafienie wystarcza samo / o ile musi wygrać z rywalami / ile klatek tego samego wydarzenia musi potwierdzić słabsze |
+| `MINIDV_VISION_TAG` | `0.100` | jak bardzo klatka musi pasować do opisu tagu, żeby go dostać |
+| `MINIDV_VISION_TAG_STRONG` / `MINIDV_VISION_TAG_MARGIN` / `MINIDV_VISION_EVENT_SUPPORT` | `0.110` / `0.005` / `2` | etap 2: tak mocne trafienie wystarcza samo / o ile musi wygrać z rywalami / ile klatek tego samego wydarzenia musi potwierdzić słabsze |
 | `MINIDV_VIDEO_CRF` / `MINIDV_VIDEO_PRESET` / `MINIDV_VIDEO_PRESET_HD` | `17` / `slow` / `medium` | kopie MP4 filmów z aparatów, telefonów i płyt DVD (starsze nazwy `MINIDV_DVD_CRF` / `_PRESET` dalej działają). Istniejące kopie są przerabiane tylko na żądanie: `POST /api/media/<id>/reencode` dla jednej, `POST /api/media/reencode-all` dla wszystkich (części i czasy twarzy zostają) |
 | `MINIDV_INDEX_INTERVAL` | `300` | co ile sekund odświeżać indeks kaset/scen w tle |
 | `MINIDV_BIND` / `MINIDV_PORT` | `0.0.0.0` / `8080` | nasłuch HTTP api (wewnątrz kontenera) |

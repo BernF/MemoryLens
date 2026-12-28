@@ -40,7 +40,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .media_library import MEDIA_TAPE
-from .vision_vocab import CATEGORIES, GENERIC, GENERIC_OK, RIVALS, TAGS
+from .vision_vocab import (CATEGORIES, GENERIC, GENERIC_OK, REQUIRES_ANY, RIVALS,
+                           TAG_THRESHOLDS, TAGS)
 
 MODEL_TAG = "siglip2-b16-224/webli@5f3fc29"
 _HF = "https://huggingface.co/immich-app/ViT-B-16-SigLIP2__webli/resolve/5f3fc29104ebcf51e9d893af57604badd51a3ea6/"
@@ -137,6 +138,8 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS frames (tape_id TEXT NOT NULL, scene_id TEXT NOT NULL, t REAL NOT NULL,
                                    t_end REAL NOT NULL, emb BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS frames_scene ON frames(tape_id, scene_id);
+CREATE TABLE IF NOT EXISTS decode_warnings (tape_id TEXT, scene_id TEXT, at TEXT,
+                                             PRIMARY KEY (tape_id, scene_id));
 CREATE TABLE IF NOT EXISTS failures (tape_id TEXT, scene_id TEXT, reason TEXT, at TEXT,
                                       PRIMARY KEY (tape_id, scene_id));
 CREATE TABLE IF NOT EXISTS scanned (tape_id TEXT NOT NULL, scene_id TEXT NOT NULL, sig TEXT, model TEXT,
@@ -180,6 +183,10 @@ class VisionDB:
             scenes, frames = self._conn.execute("SELECT COUNT(*), COALESCE(SUM(frames), 0) FROM scanned").fetchone()
         return {"scenes": scenes, "frames": frames}
 
+    def warning_count(self) -> int:
+        with self._lock:
+            return self._conn.execute("SELECT COUNT(*) FROM decode_warnings").fetchone()[0]
+
     def failed(self, key, reason):
         # Keep the last successful vectors. Force a retry even if the signature is unchanged.
         with self._lock, self._conn:
@@ -187,9 +194,12 @@ class VisionDB:
             self._conn.execute("UPDATE scanned SET sig=NULL WHERE tape_id=? AND scene_id=?", key)
 
     def save_scene(self, key: tuple[str, str], sig: str, frames: list[tuple[float, float, bytes]],
-                   tags: list[tuple[str, float, float, float]]) -> None:
+                   tags: list[tuple[str, float, float, float]], *, decode_warning=False) -> None:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._conn:
+            self._conn.execute("DELETE FROM decode_warnings WHERE tape_id=? AND scene_id=?", key)
+            if decode_warning:
+                self._conn.execute("INSERT INTO decode_warnings VALUES (?,?,?)", (*key, now))
             self._conn.execute("DELETE FROM failures WHERE tape_id=? AND scene_id=?", key)
             self._conn.execute("DELETE FROM frames WHERE tape_id=? AND scene_id=?", key)
             self._conn.execute("DELETE FROM tags WHERE tape_id=? AND scene_id=?", key)
@@ -206,7 +216,7 @@ class VisionDB:
             return
         with self._lock, self._conn:
             for k in keys:
-                for t in ("frames", "tags", "scanned", "failures"):
+                for t in ("frames", "tags", "scanned", "failures", "decode_warnings"):
                     self._conn.execute(f"DELETE FROM {t} WHERE tape_id=? AND scene_id=?", k)
             self._bump()
 
@@ -359,7 +369,7 @@ def _usable(rgb, np) -> tuple[bool, object]:
     return (sd >= 6 and 18 <= m <= 240), small
 
 
-def sample_frames(path: str, *, photo: bool, step: float, max_gap: float, nice: bool = True):
+def sample_frames(path: str, *, photo: bool, step: float, max_gap: float, nice: bool = True, on_decode_error=None):
     """Yield (t, t_end, rgb SIZE x SIZE) of the frames worth analysing: the first
     usable one, then each that differs from the last analysed or comes ``max_gap``
     s later; t_end = until when that picture lasted (the next change, a blank
@@ -378,35 +388,64 @@ def sample_frames(path: str, *, photo: bool, step: float, max_gap: float, nice: 
     cmd = pre + ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-i", path, "-an", "-sn", "-vf",
                  f"fps=1/{step},scale={SIZE}:{SIZE}:flags=bicubic", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
     size = SIZE * SIZE * 3
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=size * 4)
+    # ffmpeg can report broken frames at -v error but still exit successfully.
+    # Drain stderr concurrently so even a badly damaged clip cannot block stdout.
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=size * 4) as proc:
+        def drain_errors():
+            if proc.stderr.read(1) and on_decode_error:
+                on_decode_error()
+            while proc.stderr.read(65536):
+                pass
+
+        reader = threading.Thread(target=drain_errors, daemon=True)
+        reader.start()
+        try:
+            yield from _read_frames(proc, np, size, step, max_gap)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            reader.join()
+
+
+def _read_frames(proc, np, size, step, max_gap):
     held = None                                  # [t, t_end, rgb, grey] of the picture being followed
     i = 0
-    try:
-        while True:
-            buf = proc.stdout.read(size)
-            if len(buf) < size:
-                break
-            t, i = i * step, i + 1
-            rgb = np.frombuffer(buf, np.uint8).reshape(SIZE, SIZE, 3)
-            ok, g = _usable(rgb, np)
-            if held and ok and float(np.abs(g - held[3]).mean()) <= 10 and t - held[0] < max_gap:
-                held[1] = t + step                # same picture goes on
-                continue
-            if held:
-                yield held[0], held[1], held[2]
-                held = None
-            if ok:
-                held = [t, t + step, rgb, g]
-        if proc.wait() != 0:
-            raise OSError("FFmpeg could not finish decoding video")
-        if not i:
-            raise OSError("Video produced no frames")
+    while True:
+        buf = proc.stdout.read(size)
+        if len(buf) < size:
+            break
+        t, i = i * step, i + 1
+        rgb = np.frombuffer(buf, np.uint8).reshape(SIZE, SIZE, 3)
+        ok, g = _usable(rgb, np)
+        if held and ok and float(np.abs(g - held[3]).mean()) <= 10 and t - held[0] < max_gap:
+            held[1] = t + step                # same picture goes on
+            continue
         if held:
             yield held[0], held[1], held[2]
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-        proc.wait()
+            held = None
+        if ok:
+            held = [t, t + step, rgb, g]
+    if proc.wait() != 0:
+        raise OSError("FFmpeg could not finish decoding video")
+    if not i:
+        raise OSError("Video produced no frames")
+    if held:
+        yield held[0], held[1], held[2]
+
+
+def tag_limits(ids, config):
+    """Per-tag offsets preserve the effect of custom global settings."""
+    import numpy as np
+    minimum, strong = np.array([TAG_THRESHOLDS.get(k, (0.100, 0.110)) for k in ids], np.float32).T
+    return minimum + (config.vision_tag_t - 0.100), strong + (config.vision_tag_strong - 0.110)
+
+
+def require_context(mask, ids):
+    for tag, alternatives in REQUIRES_ANY.items():
+        if tag in ids:
+            columns = [ids.index(k) for k in alternatives if k in ids]
+            mask[:, ids.index(tag)] &= mask[:, columns].any(axis=1)
 
 
 def tag_ranges(spans, sims, ids: list[str], threshold: float, gap: float):
@@ -493,7 +532,10 @@ class VisionService:
         sims = embs @ m.T                         # frames x descriptions
         ids = list(dict.fromkeys(owners))
         per_tag = np.stack([sims[:, [i for i, o in enumerate(owners) if o == tag]].max(axis=1) for tag in ids], 1)
-        return tag_ranges(spans, per_tag, ids, self.config.vision_tag_t, self.config.vision_step)
+        minimum, _ = tag_limits(ids, self.config)
+        mask = per_tag >= minimum
+        require_context(mask, ids)
+        return tag_ranges(spans, np.where(mask, per_tag, -1.0), ids, minimum.min(), self.config.vision_step)
 
     # indexing
     def _report(self, stage: str, i: int, total: int, detail: str = "", status: str = "RUNNING", *, failures=0, rate=None) -> None:
@@ -519,7 +561,10 @@ class VisionService:
         texts = list(dict.fromkeys([p for t in TAGS for p in t["prompts"]] + GENERIC
                                    + [p for ps in RIVALS.values() for p in ps]))
         h, V = self._texts(texts)
-        mark = f"{h}:{c.vision_tag_t}:{c.vision_tag_strong}:{c.vision_tag_margin}:{c.vision_event_support}:" \
+        rules = json.dumps([TAGS, TAG_THRESHOLDS, REQUIRES_ANY, RIVALS,
+                            {k: sorted(v) for k, v in GENERIC_OK.items()}], sort_keys=True)
+        rules_id = hashlib.sha256(rules.encode()).hexdigest()
+        mark = f"{h}:{rules_id}:{c.vision_tag_t}:{c.vision_tag_strong}:{c.vision_tag_margin}:{c.vision_event_support}:" \
                f"{self.db.meta('version') or 0}"
         if not force and self.db.meta("distilled") == mark:
             return 0
@@ -552,14 +597,17 @@ class VisionService:
         scene_ids, event_ids = {}, {}
         scene_of = np.array([scene_ids.setdefault(k, len(scene_ids)) for k in keys])
         event_of = np.array([event_ids.setdefault(event(k), len(event_ids)) for k in keys])
-        keep = distill_keep(T, rival, scene_of, event_of, thr=c.vision_tag_t, strong=c.vision_tag_strong,
+        minimum, strong = tag_limits(ids, c)
+        keep = distill_keep(T, rival, scene_of, event_of, thr=minimum, strong=strong,
                             margin=c.vision_tag_margin, support=c.vision_event_support)
+        require_context(keep, ids)
+        floor = minimum.min()
         kept = np.where(keep, T, -1.0)
         tags, start = {}, 0
         for i in range(1, len(keys) + 1):         # rows are ordered by scene: one block per scene
             if i == len(keys) or keys[i] != keys[start]:
                 tags[keys[start]] = tag_ranges([tuple(x) for x in ts[start:i]], kept[start:i], ids,
-                                               c.vision_tag_t, c.vision_step)
+                                               floor, c.vision_step)
                 start = i
                 if len(tags) % 2000 == 0:
                     self._report("distill", len(tags), n_scenes, "etap 2: ustalam tagi scen")
@@ -615,11 +663,15 @@ class VisionService:
                              rate=i / (now - start) if i and now > start else None)
                 last = now
             spans, embs = [], []
+            warning = threading.Event()
             try:
                 for t0, t1, rgb in sample_frames(it["path"], photo=it["kind"] == "photo",
-                                                 step=self.config.vision_step, max_gap=self.config.vision_max_gap):
+                                                 step=self.config.vision_step, max_gap=self.config.vision_max_gap,
+                                                 on_decode_error=warning.set):
                     spans.append((t0, t1))
                     embs.append(enc.image(rgb))
+                if warning.is_set() and not embs:
+                    raise OSError("No usable frames after decoding errors")
             except Exception as exc:
                 self.db.failed(key, type(exc).__name__)
                 failed += 1
@@ -629,7 +681,7 @@ class VisionService:
                 continue
             m = np.array(embs, np.float32).reshape(-1, DIM)
             self.db.save_scene(key, sig, [(a, b, e.astype(np.float16).tobytes()) for (a, b), e in zip(spans, m)],
-                               self._scene_tags(spans, m) if spans else [])
+                               self._scene_tags(spans, m) if spans else [], decode_warning=warning.is_set())
             done += 1
             consecutive_errors = 0
         if self.db.counts()["frames"]:
@@ -672,7 +724,8 @@ class VisionService:
 
     def status(self) -> dict:
         b = self.store.get_build(VISION_KEY) or {}
-        return {"automatic": self.worker and self.config.vision_auto, "model": MODEL_TAG, **self.db.counts(), "paused": self.paused(),
+        return {"automatic": self.worker and self.config.vision_auto, "model": MODEL_TAG, **self.db.counts(),
+                "decode_warnings": self.db.warning_count(), "paused": self.paused(),
                 "progress": {k: b.get(k) for k in ("status", "stage", "done", "total", "detail", "updated_at", "failures", "rate", "eta_s")},
                 "categories": {k: {"pl": v[0], "en": v[1]} for k, v in CATEGORIES.items()}}
 

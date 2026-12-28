@@ -10,6 +10,7 @@
     'search.catalog': 'Checking files',
     'search.waiting': 'Waiting',
     'search.rate': '{rate} items/s · {left} left · estimated {time} for this pass',
+    'search.decodeWarnings': 'Video decoding warnings ({n}) · Some moments may be missing',
     'search.retry': '{n} failed, retry next pass',
 
     'sec.films': 'Films',
@@ -366,6 +367,7 @@
     'search.catalog': 'Sprawdzanie plików',
     'search.waiting': 'Oczekiwanie',
     'search.rate': '{rate} plików/s · pozostało {left} · do końca etapu około {time}',
+    'search.decodeWarnings': 'Ostrzeżenia dekodowania wideo ({n}) · Może brakować niektórych fragmentów',
     'search.retry': 'Błędy ({n}), ponowienie przy następnej analizie',
 
     'sec.films': 'Filmy',

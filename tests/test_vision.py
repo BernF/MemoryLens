@@ -405,3 +405,49 @@ def test_vision_standby_and_vocabulary(tmp_path):
     assert len(vision.TAGS) == len({tag["id"] for tag in vision.TAGS})
     assert all(tag["cat"] in vision.CATEGORIES for tag in vision.TAGS)
     assert {"Show jumping", "BC Ferries", "Soccer", "Camping"} <= {tag["en"] for tag in vision.TAGS}
+
+
+def test_family_tag_thresholds_and_context(tmp_path):
+    ids = ["pies", "kot", "running", "sanki", "snieg", "snow-play", "other"]
+    lo, hi = vision.tag_limits(ids, Config(storage=tmp_path, vision_tag_t=.100, vision_tag_strong=.110))
+    np.testing.assert_allclose(lo, [.095, .090, .113, .095, .100, .100, .100])
+    np.testing.assert_allclose(hi, [.103, .097, .120, .105, .110, .110, .110])
+    mask = np.zeros((3, len(ids)), dtype=bool)
+    mask[:, 3] = True
+    mask[1, 4] = mask[2, 5] = True
+    vision.require_context(mask, ids)
+    assert mask[:, 3].tolist() == [False, True, True]
+    keys = {t["id"] for t in vision.TAGS}
+    assert set(vision.TAG_THRESHOLDS) | set(vision.RIVALS) <= keys
+    assert {"school-performance", "reunion", "riding-lesson", "document", "screenshot", "pov"} <= keys
+
+
+@needs_ffmpeg
+def test_recoverable_decode_error_keeps_frames_and_clears_on_replacement(tmp_path, vocab, monkeypatch):
+    cfg, store, src, _ = _library(tmp_path)
+    svc = vision.VisionService(cfg, store, encoder=FakeEncoder(), worker=True)
+    ffmpeg = shutil.which("ffmpeg")
+    wrapper = tmp_path / "ffmpeg"
+    wrapper.write_text('#!/bin/sh\nhead -c 262144 /dev/zero >&2\nexec "' + ffmpeg + '" "$@"\n')
+    wrapper.chmod(0o755)
+    old_path = os.environ["PATH"]
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + old_path)
+    assert svc.index_once() == 3
+    assert svc.status()["decode_warnings"] == 1
+    assert svc.status()["progress"]["failures"] == 0
+    assert svc.db.counts()["frames"] > 2
+    assert svc.index_once() == 0
+    assert svc.status()["decode_warnings"] == 1
+    monkeypatch.setenv("PATH", old_path)
+    video = src / "VID_20080601_120000.mp4"
+    os.utime(video, (time.time() + 10,) * 2)
+    assert svc.index_once() == 1
+    assert svc.status()["decode_warnings"] == 0
+    store.close()
+
+
+def test_archive_vocabulary_is_well_formed():
+    for tag in vision.TAGS:
+        assert all(isinstance(tag[field], str) and tag[field] for field in ("id", "pl", "en", "cat"))
+        assert isinstance(tag["prompts"], list) and tag["prompts"]
+        assert all(isinstance(prompt, str) and prompt for prompt in tag["prompts"])
