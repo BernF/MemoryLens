@@ -88,3 +88,30 @@ def test_face_thumbnail_cache_and_refinement(tmp_path, monkeypatch):
         finally:
             server.shutdown()
             worker.join()
+
+
+def test_archive_status_uses_only_library_builds(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    srv = _server(tmp_path, monkeypatch)
+    builds = [{"mode": mode} for mode in ("memory", "faces", "media", "vision", "basket")]
+    builds.append({"mode": "montage", "tape_id": "_playlist"})
+    store = SimpleNamespace(list_builds=lambda: builds + [{"mode": "reprobe"}, {"mode": "restore"}])
+    monkeypatch.setattr(srv, "ENGINE", SimpleNamespace(store=store))
+    request = SimpleNamespace(path="/api/archive/status", json=lambda data: data)
+    assert srv.Handler.do_GET(request) == {"compress": builds}
+
+
+def test_archive_ui_flag(tmp_path, monkeypatch):
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    srv = _server(tmp_path, monkeypatch)
+    for enabled in (False, True):
+        monkeypatch.setattr(srv, "CONFIG", Config(storage=tmp_path, archive_only=enabled))
+        headers = {}
+        request = SimpleNamespace(path="/api/ui.js", send_response=lambda code: None,
+                                  send_header=headers.__setitem__, end_headers=lambda: None, wfile=BytesIO())
+        srv.Handler.do_GET(request)
+        assert headers["Cache-Control"] == "no-store"
+        assert request.wfile.getvalue().decode() == f"window.archiveOnly = {str(enabled).lower()};"

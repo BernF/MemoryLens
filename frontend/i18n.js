@@ -2,6 +2,7 @@
 // localStorage; switching reloads the page (simpler than re-rendering every cache).
 (function () {
   const EN = {
+    'app.name': 'MiniDV Archiver',
     'sec.details': 'Details',
     'd.back': 'Back',
     'd.named': 'Named people',
@@ -664,6 +665,77 @@
   const SUPPORTED = { en: 'English', pl: 'Polski' };
   let lang = localStorage.getItem('lang');
   if (!SUPPORTED[lang]) lang = (navigator.language || 'en').toLowerCase().startsWith('pl') ? 'pl' : 'en';
+
+  if (window.archiveOnly) {
+    Object.assign(EN, {
+      'app.name': 'MemoryLens',
+      'sec.zadania': 'Jobs',
+      'tasks.title': 'Background jobs',
+      'app.subtitle': 'Photos & videos',
+      'archive.one': '{n} item',
+      'archive.many': '{n} items',
+      'people.scent': 'Name a face to find the photos and videos that feature that person.',
+      'people.onlyRare': 'Each face appears in just one photo or video. Choose “Show all” to see them.',
+      'people.confirmMerge': 'Merge into “{name}”? All faces, photos and videos will move there.',
+      'people.recordings': 'Photos & videos',
+      'people.tlSetDate': 'Set the date of this photo or video',
+      'people.tlUnknownHint': 'Remove these items from the timeline if the dates are wrong',
+      'people.confirmUnknown': 'Mark the dates of these {n} items as unknown? They will leave the timeline until you set a date.',
+      'people.datePrompt': 'Enter YYYY-MM-DD, ? for unknown, or leave blank for automatic dating.',
+      'people.sugHint': 'Open a name to review suggested faces, photos and videos.',
+      'media.scent': 'Browse your archive. Original files are read-only.',
+      'media.disabled': 'No library folder configured.',
+      'media.albumUndated': '{n} of {total} items have no date',
+      'media.scanNoDate': '(digitized later, original date unknown)',
+      'media.mp4Hint': 'Full-quality MP4 copy. The original stays unchanged.',
+      'search.title': 'Search photos and videos',
+      'search.scent': 'Find people, places and moments in your archive. Analysis runs locally.',
+      'match.recording': 'Same video',
+      'match.help.recording': 'Each group appears in the same video, possibly at different times.',
+      'basket.confirmClear': 'Clear the basket? Your photos and videos will stay in the archive.',
+      'film.confirmDelete': 'Delete this film? Your original photos and videos will stay in the archive.',
+      'timeline.scent': 'Browse photos and videos by date.',
+      'tl.noDated': 'No photos or videos with dates found.',
+      'tl.noDateSub': '{n} · Browse library',
+      'tl.undatedNote': '{n} items without dates',
+      'tl.openInTapes': 'Open in library',
+      'flag.badClock': 'Check date',
+      'about.intro': '<b>MemoryLens</b> helps you find people and moments in your photo and video archive and turn them into films.',
+    });
+    Object.assign(PL, {
+      'app.name': 'MemoryLens',
+      'app.subtitle': 'Zdjęcia i filmy',
+      'archive.one': '{n} plik',
+      'archive.many': 'Pliki ({n})',
+      'people.scent': 'Podpisz twarze, aby znaleźć zdjęcia i filmy z daną osobą.',
+      'people.onlyRare': 'Każda twarz występuje tylko raz. Wybierz „Pokaż wszystkie”.',
+      'people.confirmMerge': 'Scalić z „{name}”? Wszystkie twarze, zdjęcia i filmy zostaną przeniesione.',
+      'people.recordings': 'Zdjęcia i filmy',
+      'people.tlSetDate': 'Ustaw datę zdjęcia lub filmu',
+      'people.tlUnknownHint': 'Usuń te pliki z osi czasu, jeśli daty są błędne',
+      'people.confirmUnknown': 'Oznaczyć daty plików ({n}) jako nieznane? Znikną z osi czasu do chwili ustawienia daty.',
+      'people.datePrompt': 'Wpisz RRRR-MM-DD, ? dla nieznanej daty albo pozostaw puste dla daty automatycznej.',
+      'people.sugHint': 'Wybierz osobę, aby sprawdzić twarze, zdjęcia i filmy.',
+      'media.scent': 'Przeglądaj archiwum. Oryginały są tylko do odczytu.',
+      'media.disabled': 'Nie skonfigurowano folderu biblioteki.',
+      'media.albumUndated': 'Pliki bez daty ({n} z {total})',
+      'media.scanNoDate': '(data oryginału nieznana)',
+      'media.mp4Hint': 'Kopia MP4 w pełnej jakości. Oryginał pozostaje bez zmian.',
+      'search.title': 'Szukaj zdjęć i filmów',
+      'search.scent': 'Znajdź osoby, miejsca i chwile w archiwum. Analiza działa lokalnie.',
+      'match.recording': 'Ten sam film',
+      'match.help.recording': 'Każda grupa pojawia się w tym samym filmie, choć niekoniecznie w tym samym czasie.',
+      'basket.confirmClear': 'Opróżnić koszyk? Zdjęcia i filmy pozostaną w archiwum.',
+      'film.confirmDelete': 'Usunąć ten film? Oryginalne zdjęcia i filmy pozostaną w archiwum.',
+      'timeline.scent': 'Przeglądaj zdjęcia i filmy według daty.',
+      'tl.noDated': 'Nie znaleziono zdjęć ani filmów z datą.',
+      'tl.noDateSub': '{n} · Przeglądaj bibliotekę',
+      'tl.undatedNote': 'Pliki bez daty ({n})',
+      'tl.openInTapes': 'Otwórz w bibliotece',
+      'flag.badClock': 'Sprawdź datę',
+      'about.intro': '<b>MemoryLens</b> pomaga odnajdywać osoby i chwile w archiwum zdjęć i filmów oraz tworzyć z nich filmy.',
+    });
+  }
 
   const DICT = lang === 'pl' ? PL : EN;
   function t(key, vars) {

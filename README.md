@@ -361,6 +361,7 @@ with defaults. The ones you're most likely to touch:
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `MEMORYLENS_ARCHIVE_ONLY` | `false` | Set to `true` and recreate the API container to open MemoryLens on Search and hide capture tools. The browser uses photo and video filters and skips camera and tape polling. Existing files, capture services and API access stay unchanged. |
 | `MINIDV_STORAGE` | `/srv/minidv` | archive root (bind-mounted into every container) |
 | `MINIDV_CAMERA_GUID` | *(auto)* | empty = first AV/C tape device on the bus; set a GUID if several are connected |
 | `MINIDV_ALLOW_FCP` | `1` | `1` = drive transport over AV/C; `0` = manual PLAY/STOP on the camera |
