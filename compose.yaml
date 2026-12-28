@@ -70,3 +70,15 @@ services:
       # auth, nothing to configure); mounting a single missing *file* here instead
       # would make Docker silently create it as a directory and break every request.
       - ./docker/auth.d:/etc/nginx/auth.d:ro
+
+  speech:
+    profiles: [speech]
+    build:
+      context: .
+      dockerfile: Dockerfile.speech
+    restart: unless-stopped
+    network_mode: none
+    cpus: ${MINIDV_SPEECH_CPUS:-1}
+    mem_limit: ${MINIDV_SPEECH_MEM:-3g}
+    volumes:
+      - ${MINIDV_STORAGE:-/srv/minidv}:/srv/minidv

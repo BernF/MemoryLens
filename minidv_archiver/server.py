@@ -189,6 +189,9 @@ class Handler(BaseHTTPRequestHandler):
                     st = vision_call("/status")
                 except Exception as exc:  # noqa: BLE001 - the service may be down / still loading
                     st = {"error": str(exc), "progress": ENGINE.store.get_build(VISION_KEY)}
+                from .spoken_search import status
+                if speech := status(CONFIG):
+                    st["speech"] = speech
                 return self.json(st)
             if path == "/api/vision/tags":
                 return self.json(vision_call(f"/tags?workspace={quote(workspace or 'default')}"))
@@ -381,6 +384,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/vision/search":
                 b = self.body()
                 b["workspace"] = (parse_qs(urlparse(self.path).query).get("workspace") or [None])[0] or "default"
+                if (b.get("speech") or "").strip():
+                    from .spoken_search import search, status
+                    if not status(CONFIG):
+                        return self.json({"error": "Speech index unavailable"}, 503)
+                    try:
+                        return self.json(search(CONFIG, ENGINE.store, b, vision_call))
+                    except ValueError as exc:
+                        return self.json({"error": str(exc)}, 400)
                 return self.json(vision_call("/search", b))
             if path == "/api/vision/pause":
                 ENGINE.store.set_meta("vision_paused", "1" if self.body().get("paused") else "0")
