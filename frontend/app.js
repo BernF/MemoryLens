@@ -2599,6 +2599,7 @@ async function loadVisionStatus() {
       <span>${L('search.indexed', { scenes: st.scenes ?? '?', frames: st.frames ?? '?' })}${share}</span>
       ${live && pr.stage === 'distill' ? L('search.stage2') : live && pr.stage === 'scan' ? L('search.stage1') : ''}
       ${stats}
+      ${st.decode_warnings ? `<span class="text-error-500">${L('search.decodeWarnings', { n: st.decode_warnings })}</span>` : ''}
       ${pr.failures ? L('search.retry', { n: pr.failures }) : ''}
       ${(live || failed) && pr.detail ? `<span class="truncate text-gray-400">${esc(pr.detail)}</span>` : ''}
       ${st.automatic ? `<button id="visionPause" class="${BTN}">${st.paused ? L('search.resume') : L('search.pause')}</button>` : ''}
