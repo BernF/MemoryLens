@@ -12,6 +12,11 @@ words, play the matching moments, and turn favorites into a film. For an existin
 start with the [Mac library guide](docs/mac-library.md) and enable `MEMORYLENS_ARCHIVE_ONLY=true`
 to hide capture controls.
 
+Our goal is to make family archives easy to use on macOS and Windows, whether
+the originals live on a local drive or an SMB share. See the
+[product vision and five-phase roadmap](docs/ROADMAP.md) for the planned desktop
+apps, standalone setup and family sharing.
+
 MemoryLens builds on [MiniDV Archiver](https://github.com/tomek10861/MiniDV-Archiver). The full interface also supports FireWire capture,
 lossless DV archiving, scene splitting and restoration.
 
