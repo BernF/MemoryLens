@@ -41,3 +41,17 @@ unavailable optional indexes even when the exit code is zero.
 - Compare reports before and after rehearsal. For rollback, stop development
   services and restore the matched database set and associated assets together.
   Changes in the sandbox have no automatic path back into production.
+
+## Opt-in mapping
+
+Stop writers and take a matched backup first. In an isolated copy, run
+`python -m minidv_archiver.library_ids --apply` with the same mounted roots.
+The command makes an additional verified backup of jobs.db, then assigns a
+UUID to each root and an exact relative path to each original in side tables.
+It leaves the media rows, legacy rule keys, analysis indexes and generated
+clips intact. The legacy root remains a stable key for existing discovery rules.
+
+Repeated runs verify the mappings and retain UUIDs. Missing ownership, changed
+roots and nested roots stop the transaction. A mapping does not verify the
+contents of a destination. Before relocation, `--undo` removes only these
+tables and their maintenance triggers. Compare the assessment again.
