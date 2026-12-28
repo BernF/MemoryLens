@@ -665,7 +665,8 @@ class VisionService:
                     raise OSError("Multiple files unavailable. Check media mounts before retrying.")
             elif known.get(key) != sig:
                 todo.append((key, it, sig))
-        if not failed and self.config.media_remove_missing and known:
+        if (not failed and self.config.media_remove_missing and known
+                and not getattr(getattr(self.store, "locations", None), "current", None)):
             self.db.drop(list(known.keys() - cat.keys()))
         enc = self.encoder() if todo else None
         start = last = time.monotonic()
@@ -685,6 +686,11 @@ class VisionService:
             spans, embs = [], []
             warning = threading.Event()
             try:
+                if it.get("media_id") and getattr(getattr(self.store, "locations", None), "current", None):
+                    from .media_library import require_original
+                    row = self.store.media_get(it["media_id"])
+                    if row and it["path"] == row["path"]:
+                        require_original(row)
                 for t0, t1, rgb in sample_frames(it["path"], photo=it["kind"] == "photo",
                                                  step=self.config.vision_step, max_gap=self.config.vision_max_gap,
                                                  on_decode_error=warning.set):

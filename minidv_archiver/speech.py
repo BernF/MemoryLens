@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from .config import Config
-from .media_library import video_path
+from .media_library import require_original, video_path
 
 VERSION = "large-v3-turbo-en-no-vad-1"
 RATE = 16000
@@ -178,7 +178,11 @@ def main():
             if model is None:
                 model = load_model(config)
             try:
+                if "_signature_path" in row and row["playable"]:
+                    require_original(row)
                 words = transcribe(model, video_path(config, row))
+                if "_signature_path" in row and row["playable"]:
+                    require_original(row)
             except Exception as exc:
                 print("Speech failed", row["id"], type(exc).__name__)
                 failed += 1

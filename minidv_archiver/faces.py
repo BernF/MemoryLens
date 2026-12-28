@@ -295,6 +295,11 @@ def pending_scenes(config, store) -> list[dict]:
         if (ml.MEDIA_TAPE, sid) in done:
             continue
         src = ml.face_source(config, store, sid)       # None: a video whose H.264 copy isn't built yet
+        if src and getattr(getattr(store, "locations", None), "current", None) and str(src[1]) == row["path"]:
+            try:
+                ml.require_original(row)
+            except OSError:
+                continue
         if src:
             out.append({"tape_id": ml.MEDIA_TAPE, "scene_id": sid, "workspace": row["workspace"],
                         "mp4": src[1], "kind": src[0]})

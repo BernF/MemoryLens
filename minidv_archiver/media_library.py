@@ -268,6 +268,37 @@ def is_dvd(row: dict) -> bool:
     return bool(_DVD_TITLE.search(path)) and not Path(path).suffix
 
 
+def require_original(row):
+    if row.get("parent_id") is not None or is_dvd(row):
+        return
+    info = Path(row["path"]).lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_size != row["size"] or
+            abs(info.st_mtime - (row["mtime"] or 0)) >= 1):
+        raise OSError(f"Original {row['id']} is unavailable or changed.")
+
+
+def verified_discovery(store, active):
+    """Stage metadata in memory before allowing the first catalog write."""
+    known = store.media_paths()
+    staged = []
+    for scope in active:
+        batch = list(walk_scope(scope))
+        found = {str(path): (size, mtime) for path, _, _, size, mtime in batch}
+        if scope.errors or not found:
+            raise OSError("Library offline, empty or incomplete. Reconnect and scan again.")
+        for row in known:
+            path = row["path"]
+            if scope.root not in Path(path).parents or scope.protects(path, row["kind"]):
+                continue
+            if path not in found:
+                raise OSError(f"Library incomplete at media {row['id']}. Reconnect and scan again.")
+            size, mtime = found[path]
+            if size != row["size"] or abs(mtime - (row["mtime"] or 0)) >= 1:
+                raise ValueError(f"Original {row['id']} changed. Review before replacing indexed media.")
+        staged.extend(batch)
+    return staged
+
+
 def scan(config, store, *, only=None) -> dict:
     """Register new/changed files and optionally forget vanished ones. A root that isn't there
     right now (NAS asleep, NFS hiccup) is left alone — its items are not dropped."""
@@ -276,7 +307,9 @@ def scan(config, store, *, only=None) -> dict:
     rules = active_rules(store)
     scopes = [Scope(r, rules.get(str(r), defaults(r)), config) for r in roots(config)]
     active = [s for s in scopes if s.rule["enabled"] and (only is None or str(s.root) == only)]
-    for p, root, kind, size, mtime in chain.from_iterable(walk_scope(s) for s in active):
+    files = (verified_discovery(store, active) if store.locations.current else
+             chain.from_iterable(walk_scope(s) for s in active))
+    for p, root, kind, size, mtime in files:
         # a DVD title belongs to the folder holding VIDEO_TS ("Wedding"), not to VIDEO_TS
         dvd = kind == "video" and _DVD_TITLE.search(str(p)) and not p.suffix
         home = p.parent.parent if dvd and p.parent.name.upper() == "VIDEO_TS" else p.parent
@@ -460,13 +493,15 @@ def process_pending(config, store, check=lambda: None, busy=lambda: False, budge
             while busy():
                 time.sleep(10)
                 check()
+            if store.locations.current:
+                require_original(row)
             report("thumbs", done, total, row["name"])
             try:
                 fields = (_process_photo if row["kind"] == "photo" else _process_video)(config, row)
             except Exception as exc:  # noqa: BLE001 - one broken file must not stop the rest
                 # A share can disappear mid-import. Leave unavailable items pending
                 # and advance the cursor so they cannot starve later pages.
-                if not config.media_remove_missing:
+                if store.locations.current or not config.media_remove_missing:
                     try:
                         Path(row["path"]).stat()
                     except OSError:
@@ -544,6 +579,8 @@ def build_proxies(config, store, check=lambda: None, busy=lambda: False, budget_
         try:
             cmd = proxy_cmd(config, source(row), tmp, video_shape(source(row)))
         except Exception as exc:  # noqa: BLE001 - unreadable: mark it and go on
+            if store.locations.current:
+                require_original(row)
             store.media_update(row["id"], proxy=-1, error=str(exc)[:300])
             done += 1
             continue
@@ -555,6 +592,8 @@ def build_proxies(config, store, check=lambda: None, busy=lambda: False, budget_
             store.media_update(row["id"], proxy=1, fps=file_fps(out))
         else:
             tmp.unlink(missing_ok=True)
+            if store.locations.current:
+                require_original(row)
             store.media_update(row["id"], proxy=-1, error=err or "ffmpeg")
         done += 1
     return done
@@ -645,6 +684,8 @@ def reencode_video(config, store, row: dict, report=_no_report, check=lambda: No
         store.media_update(row["id"], proxy=1, fps=fps, reproxy=0, error=None)
         return True
     except Exception as exc:  # noqa: BLE001 - the old copy stays as it was
+        if store.locations.current:
+            require_original(row)
         store.media_update(row["id"], reproxy=-1, error=str(exc)[-300:])
         return False
     finally:

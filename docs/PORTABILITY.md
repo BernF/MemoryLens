@@ -82,3 +82,34 @@ application storage. Preserve timestamps and filenames when copying.
 
 The command does not copy or delete originals. It requires an operator with
 storage access. There is no remote mount or live path-editing endpoint.
+
+## Disconnection and recovery
+
+Mapped catalogs always retain missing items. Discovery stages a complete
+metadata pass before registering files. Missing expected items, empty scans,
+changed originals or traversal errors stop the pass. Excluded items stay in
+the catalog. An intentional deletion or edit also requires manual review.
+This costs additional memory proportional to the number of files. Metadata
+alone cannot detect replacement with the same size and timestamp.
+
+Keep the same configured roots during a disconnection. Search, catalog data
+and cached images use local storage. Uncached originals may be unavailable.
+Check the mount, permissions and exact filenames from inside each worker.
+Restore connectivity, use the library check and preview, then scan again.
+Automatic discovery will also retry if enabled. Previously skipped face
+scenes can be picked up on the next face scan. Never point the old mount
+at an unrelated directory to clear an error.
+
+For recovery after a failed rehearsal or relocation:
+
+1. Stop all writers. Preserve the failed state separately for diagnosis.
+2. Restore a matched snapshot of jobs.db, speech.db, vision.db, generated
+   assets and configuration into a fresh private directory. Use SQLite
+   backups, never mix in WAL or SHM files from another snapshot.
+3. Check `PRAGMA integrity_check` on each restored database. Run the
+   portability comparison with the matching mount configuration. Verify
+   media and index fingerprints, baseline anomalies and rule revisions.
+4. Start isolated readers first. Check cached browsing with disconnected
+   originals, reconnect read-only mounts and check representative playback,
+   search and exclusions before allowing writes. If anything differs,
+   keep the previous installation intact and investigate.
