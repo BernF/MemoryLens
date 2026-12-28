@@ -52,3 +52,39 @@ def test_search_people_returns_only_named_options_in_workspace(tmp_path, monkeyp
         request = SimpleNamespace(path=path, json=lambda data: data)
         assert srv.Handler.do_GET(request) == [{"id": pid, "name": "Example", "cover": None}]
     store.close()
+
+
+def test_face_thumbnail_cache_and_refinement(tmp_path, monkeypatch):
+    from http.client import HTTPConnection
+    from threading import Thread
+
+    srv = _server(tmp_path, monkeypatch)
+    thumb = tmp_path / "faces" / "1.jpg"
+    thumb.parent.mkdir()
+    thumb.write_bytes(b"first")
+    with srv.ArchiveServer(("127.0.0.1", 0), srv.Handler) as server:
+        assert server.request_queue_size >= 128
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            def get(headers):
+                conn = HTTPConnection(*server.server_address, timeout=3)
+                try:
+                    conn.request("GET", "/api/faces/thumb/1.jpg", headers=headers)
+                    res = conn.getresponse()
+                    return res.status, res.headers, res.read()
+                finally:
+                    conn.close()
+
+            status, headers, body = get({})
+            assert (status, body) == (200, b"first")
+            assert headers["Cache-Control"] == "private, max-age=300"
+            check = {"If-None-Match": headers["ETag"]}
+            assert get(check)[0] == 304
+            thumb.write_bytes(b"refined")
+            assert get(check)[::2] == (200, b"refined")
+            thumb.unlink()
+            assert get(check)[0] == 404
+        finally:
+            server.shutdown()
+            worker.join()

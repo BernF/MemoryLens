@@ -86,6 +86,11 @@ def archive_file(tape: str, rel: str) -> Path | None:
     return target if target.is_file() else None
 
 
+class ArchiveServer(ThreadingHTTPServer):
+    # Leave room for concurrent image requests while the accept loop starts workers.
+    request_queue_size = 128
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MiniDVArchive/0.1"
 
@@ -218,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
                     and parts[3].endswith(".jpg") and parts[3][:-4].isdigit()):
                 from .faces import thumb_path
                 target = thumb_path(CONFIG, int(parts[3][:-4]))
-                return self.send_file(target) if target.is_file() else self.json({"error": "not found"}, 404)
+                return self.send_file(target, face=True) if target.is_file() else self.json({"error": "not found"}, 404)
             if len(parts) == 4 and parts[:2] == ["api", "timeline"] and parts[2].isdigit() and parts[3].isdigit():
                 return self.json(ENGINE.timeline_month(int(parts[2]), int(parts[3]), workspace, source))
             if len(parts) >= 5 and parts[:2] == ["api", "tapes"] and parts[3] == "files":
@@ -504,9 +509,10 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def send_file(self, target: Path, inline: bool = True, filename: str | None = None):
+    def send_file(self, target: Path, inline: bool = True, filename: str | None = None, *, face=False):
         """Serve a file with single-range support so proxy MP4s scrub in <video>."""
-        size = target.stat().st_size
+        stat = target.stat()
+        size = stat.st_size
         start, end, status = 0, size - 1, HTTPStatus.OK
         rng = self.headers.get("Range", "")
         if rng.startswith("bytes="):
@@ -524,7 +530,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             status = HTTPStatus.PARTIAL_CONTENT
         length = end - start + 1
+        if face:
+            # Refinement can replace the JPEG for an existing track.
+            etag = f'W/"{stat.st_mtime_ns:x}-{size:x}"'
+            if self.headers.get("If-None-Match") == etag:
+                status = HTTPStatus.NOT_MODIFIED
         self.send_response(status)
+        if face:
+            self.send_header("Cache-Control", "private, max-age=300")
+            self.send_header("ETag", etag)
+            if status == HTTPStatus.NOT_MODIFIED:
+                self.end_headers()
+                return
         self.send_header("Content-Type", content_type(target.name))
         self.send_header("Content-Length", str(length))
         self.send_header("Accept-Ranges", "bytes")
@@ -601,7 +618,7 @@ def run(role: str = "all"):
     build_engine(role)
     label = "api" if role == "api" else f"{role} + api"
     print(f"MiniDV {label} listening on http://{CONFIG.bind}:{CONFIG.port}")
-    ThreadingHTTPServer((CONFIG.bind, CONFIG.port), Handler).serve_forever()
+    ArchiveServer((CONFIG.bind, CONFIG.port), Handler).serve_forever()
 
 
 def main():
