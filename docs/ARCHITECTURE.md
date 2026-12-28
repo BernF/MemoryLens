@@ -55,7 +55,7 @@ concurrently:
   re-encodes and quality scans. Finished rows older than 6 h are pruned.
 - **library** — the precomputed tape/scene index (`/api/tapes`, timeline,
   duplicates), refreshed by the converter; keyed by tape, skipped when unchanged.
-- **face_persons / face_tracks / face_scanned** — face recognition ("Osoby"): a
+- **face_persons / face_tracks / face_scanned** — face recognition ("People"): a
   person (cluster, scoped to one workspace) owns tracks (one person's appearance in
   one scene: seconds visible + 128-d embedding); `face_scanned` marks scenes done so
   scans are incremental. The scan itself is the singleton build row `_faces/SCAN`

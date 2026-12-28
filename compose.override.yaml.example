@@ -15,7 +15,7 @@ services:
     devices:
       - /dev/dri:/dev/dri
 
-# Photos & videos from a NAS / disk ("Zdjęcia i filmy"), read-only, for the api
+# Photos & videos from a NAS / disk, read-only, for the api
 # and the converter; then set MINIDV_MEDIA_DIRS=/media/zdjecia in .env.
 # rslave: an autofs/NFS mount under the source that appears later still shows up.
 #  api:

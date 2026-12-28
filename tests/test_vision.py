@@ -39,7 +39,7 @@ class FakeEncoder:
 
 @pytest.fixture
 def vocab(monkeypatch):
-    tags = [{"id": c, "pl": c, "en": c, "cat": "things", "prompts": [f"something {c}"]} for c in ("red", "blue")]
+    tags = [{"id": c, "en": c, "cat": "things", "prompts": [f"something {c}"]} for c in ("red", "blue")]
     monkeypatch.setattr(vision, "TAGS", tags)
     return tags
 
@@ -160,7 +160,7 @@ def test_a_new_vocabulary_retags_from_the_stored_vectors(tmp_path, vocab, monkey
     svc = vision.VisionService(cfg, s, encoder=FakeEncoder())
     svc.index_once()
     assert svc.distill() == 0                                         # done at the end of the round already
-    monkeypatch.setattr(vision, "TAGS", vocab + [{"id": "white", "pl": "w", "en": "w", "cat": "things",
+    monkeypatch.setattr(vision, "TAGS", vocab + [{"id": "white", "en": "w", "cat": "things",
                                                   "prompts": ["something green"]}])
     calls = []
     monkeypatch.setattr(vision, "sample_frames", lambda *a, **k: calls.append(a) or iter(()))
@@ -188,7 +188,7 @@ def test_stage_two_keeps_what_the_surroundings_agree_with():
 
 def test_models_are_checked_before_use(tmp_path, monkeypatch):
     monkeypatch.setattr(vision, "MODEL_FILES", {"m.onnx": ("m.onnx", "0" * 64)})
-    with pytest.raises(RuntimeError, match="sha256"):
+    with pytest.raises(RuntimeError, match="SHA-256"):
         vision.fetch_models(tmp_path, download=lambda url, dest: dest.write_bytes(b"not the model"))
     assert not list(tmp_path.glob("m.onnx*"))
     import hashlib
@@ -282,7 +282,7 @@ def test_people_groups_search_preview_and_render(tmp_path, monkeypatch):
                                     "embedding, quality, times) VALUES (?, 'default', ?, ?, x'00', 1, ?)",
                                     (pid, ml.MEDIA_TAPE, str(mid), json.dumps(seconds)))
 
-    opts = {"people_groups": [[1, 2], [3, 4]], "people_mode": "strict", "lang": "en"}
+    opts = {"people_groups": [[1, 2], [3, 4]], "people_mode": "strict"}
     results = svc.search(opts)
     assert (results["photos"], results["videos"]) == (1, 1)
     assert results["results"][1]["moments"] == [[1, 4], [5, 7]]
@@ -448,6 +448,6 @@ def test_recoverable_decode_error_keeps_frames_and_clears_on_replacement(tmp_pat
 
 def test_archive_vocabulary_is_well_formed():
     for tag in vision.TAGS:
-        assert all(isinstance(tag[field], str) and tag[field] for field in ("id", "pl", "en", "cat"))
+        assert all(isinstance(tag[field], str) and tag[field] for field in ("id", "en", "cat"))
         assert isinstance(tag["prompts"], list) and tag["prompts"]
         assert all(isinstance(prompt, str) and prompt for prompt in tag["prompts"])

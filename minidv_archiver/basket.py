@@ -1,8 +1,8 @@
-"""The editing basket ("Kosz montażowy"): moments picked in "Szukaj" and kept for
+"""The editing basket holds moments picked in Search and kept for
 cutting a film elsewhere. Exported as one ZIP: every moment as its own short
 clip (cut a second wider on each side, re-encoded so it starts exactly there,
 at its source's own size and frame rate — 50p stays 50p), photos as the
-original files, and ``lista.csv`` saying where each piece comes from, when it
+original files, and ``list.csv`` saying where each piece comes from, when it
 was recorded, who's in it and what's in it."""
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ def export_zip(config, store, workspace: str, items: list[dict], out: Path, *, p
                progress=lambda f: None, nice: bool = True) -> int:
     """Write the ZIP; returns how many pieces went in."""
     from .vision import VisionDB, catalog
+    from .vision_vocab import BY_ID
     cat = catalog(config, store)
     names = {p["id"]: p["name"] for p in store.face_persons(workspace) if p.get("name")}
     people = store.face_scene_people()
@@ -48,7 +49,7 @@ def export_zip(config, store, workspace: str, items: list[dict], out: Path, *, p
                 c = cat.get(key)
                 if not c:
                     continue
-                base = f"{i:03d} {c['date'] or 'bez daty'} {_slug(c.get('name') or c['label'])}"
+                base = f"{i:03d} {c['date'] or 'undated'} {_slug(c.get('name') or c['label'])}"
                 if c["kind"] == "photo":
                     row = store.media_get(int(it["scene_id"]))
                     src = Path(row["path"]) if row and Path(row["path"]).exists() else Path(c["path"])
@@ -72,18 +73,20 @@ def export_zip(config, store, workspace: str, items: list[dict], out: Path, *, p
                     clip.unlink()
                 here = people.get(key, {})
                 rows.append([arc, c["date"] or "", c.get("time") or "", {"dv": "MiniDV", "dvd": "VHS/DVD",
-                             "video": "film", "photo": "zdjęcie"}[c["kind"]], c["label"], c.get("name") or key[1],
+                             "video": "video", "photo": "photo"}[c["kind"]], c["label"], c.get("name") or key[1],
                              f"{a:.1f}", f"{b:.1f}",
                              ", ".join(names[p] for p in here if p in names and
                                        (c["kind"] == "photo" or any(a <= t <= b for t in here[p]))),
-                             ", ".join(sorted({r[0] for r in tags.get(key, []) if r[1] <= b and r[2] >= a}))])
+                             ", ".join(sorted({BY_ID.get(tag, {}).get("en", tag)
+                                              for tag, start, end, *_ in tags.get(key, [])
+                                              if start <= b and end >= a}))])
                 done += 1
                 progress(i / max(1, len(items)))
             buf = io.StringIO()
             w = csv.writer(buf, delimiter=";")
-            w.writerow(["plik", "data", "godzina", "rodzaj", "źródło", "nazwa", "od [s]", "do [s]", "osoby", "tagi"])
+            w.writerow(["file", "date", "time", "type", "source", "name", "start [s]", "end [s]", "people", "tags"])
             w.writerows(rows)
-            zf.writestr("lista.csv", "﻿" + buf.getvalue())     # BOM: Excel opens Polish letters right
+            zf.writestr("list.csv", "﻿" + buf.getvalue())     # BOM: Excel recognizes UTF-8
         out.with_suffix(".part").replace(out)
         return done
     finally:

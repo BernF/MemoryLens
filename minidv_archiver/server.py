@@ -181,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
                 job = ENGINE.basket_export_status(token)
                 if job.get("status") == "READY" and job.get("path") and Path(job["path"]).exists():
                     return self.send_file(Path(job["path"]), inline=False)
-                return self.json({"error": "paczka jeszcze się przygotowuje (albo wygasła — wyeksportuj ponownie)",
+                return self.json({"error": "Export is pending or expired. Retry the export if needed.",
                                   "state": job.get("status")}, 409)
             if path == "/api/vision/status":
                 from .vision import VISION_KEY
@@ -261,8 +261,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_file(Path(job["path"]), inline=False)
                 if job.get("status") != "RUNNING" and job.get("status") != "QUEUED" and disk.exists():
                     return self.send_file(disk, inline=False)
-                return self.json({"error": "nagranie jeszcze się przygotowuje "
-                                  "(albo wygasło — zbuduj ponownie)", "state": job.get("status")}, 409)
+                return self.json({"error": "Video pending "
+                                  "or expired. Rebuild if needed.", "state": job.get("status")}, 409)
             if len(parts) >= 5 and parts[:2] == ["api", "tapes"] and parts[3] == "compressed":
                 name = parts[4]
                 ext = ".zip" if name.endswith(".zip") else ".mp4"
@@ -275,8 +275,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_file(Path(job["path"]), inline=False)
                 if job.get("status") != "RUNNING" and job.get("status") != "QUEUED" and disk.exists():
                     return self.send_file(disk, inline=False)  # made by an earlier session
-                return self.json({"error": "podgląd do udostępnienia jeszcze się przygotowuje "
-                                  "(albo wygasł — kliknij FB ponownie)", "state": job.get("status")}, 409)
+                return self.json({"error": "Share preview pending "
+                                  "or expired. Click FB again if needed.", "state": job.get("status")}, 409)
             if len(parts) >= 3 and parts[:2] == ["api", "tapes"]:
                 tape = CONFIG.tapes / parts[2]
                 if tape.parent != CONFIG.tapes or not tape.is_dir():
@@ -320,8 +320,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path in {"/api/tape/play", "/api/tape/stop", "/api/tape/rewind"}:
                 if not CONFIG.allow_fcp:
-                    return self.json({"error": "Sterowanie AV/C wyłączone w trybie zgodności DCR-PC2E "
-                                     "(ustaw MINIDV_ALLOW_FCP=1, aby włączyć)"}, 409)
+                    return self.json({"error": "AV/C control is disabled in DCR-PC2E compatibility mode. "
+                                     "Set MINIDV_ALLOW_FCP=1 to enable it."}, 409)
                 name = path.rsplit("/", 1)[-1]
                 if ENGINE.role == "all":                       # camera lives in this process
                     return self.json(ENGINE.camera.command(name))
@@ -329,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
                 res = ENGINE.store.wait_cam_command(cid, timeout=6)
                 if res["status"] == "DONE":
                     return self.json(res["result"])
-                return self.json({"error": f"kamera nie odpowiedziała ({res['status'].lower()})"}, 409)
+                return self.json({"error": f"Camera did not respond ({res['status'].lower()})"}, 409)
             if path == "/api/capture/start":
                 data = self.body()
                 return self.json(ENGINE.start(data.get("tape_id"), data.get("rewind", True), data.get("duration"),
@@ -343,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.body()
                 items = data.get("items")
                 if not isinstance(items, list) or not items:
-                    return self.json({"error": "pusta lista scen"}, 400)
+                    return self.json({"error": "No scenes selected"}, 400)
                 return self.json(ENGINE.start_playlist(items, data.get("title"), restore=bool(data.get("restore")),
                                                         stabilize=bool(data.get("stabilize")),
                                                         upscale=bool(data.get("upscale")),
@@ -351,12 +351,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/duplicates/dismiss":
                 members = self.body().get("members")
                 if not isinstance(members, list) or len(members) < 2:
-                    return self.json({"error": "potrzeba co najmniej 2 scen"}, 400)
+                    return self.json({"error": "Select at least two scenes"}, 400)
                 return self.json(ENGINE.dismiss_duplicate_group(members))
             if path in ("/api/persons/dissolve", "/api/persons/delete"):
                 ids = self.body().get("ids")
                 if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
-                    return self.json({"error": "brak listy osób"}, 400)
+                    return self.json({"error": "Missing people list"}, 400)
                 return self.json(ENGINE.dissolve_persons(ids) if path.endswith("dissolve") else ENGINE.delete_persons(ids))
             if path == "/api/media/album/date":
                 b = self.body()
@@ -418,7 +418,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(cparts) == 4 and cparts[:2] == ["api", "persons"] and cparts[2].isdigit() and cparts[3] == "reject":
                 other = self.body().get("other")
                 if not isinstance(other, int):
-                    return self.json({"error": "brak osoby"}, 400)
+                    return self.json({"error": "Missing person"}, 400)
                 return self.json(ENGINE.reject_suggestion(int(cparts[2]), other))
             if len(cparts) == 4 and cparts[:2] == ["api", "persons"] and cparts[2].isdigit() and cparts[3] == "approve-all":
                 return self.json(ENGINE.approve_suggestions(int(cparts[2]), self.body()))
@@ -426,13 +426,13 @@ class Handler(BaseHTTPRequestHandler):
                 b = self.body()
                 into = b.get("into")
                 if not isinstance(into, int):
-                    return self.json({"error": "brak osoby docelowej"}, 400)
+                    return self.json({"error": "Missing target person"}, 400)
                 return self.json(ENGINE.merge_persons(int(cparts[2]), into, source_version=b.get("source_version"),
                                                        target_version=b.get("target_version")))
             if len(cparts) == 5 and cparts[:3] == ["api", "faces", "tracks"] and cparts[3].isdigit() and cparts[4] == "move":
                 pid = self.body().get("person_id")
                 if pid is not None and not isinstance(pid, int):
-                    return self.json({"error": "zła osoba"}, 400)
+                    return self.json({"error": "Invalid person"}, 400)
                 return self.json(ENGINE.move_face(int(cparts[3]), pid))
             if len(cparts) >= 4 and cparts[:2] == ["api", "tapes"] and cparts[-1] == "compress":
                 data = self.body()
@@ -457,14 +457,14 @@ class Handler(BaseHTTPRequestHandler):
             if len(cparts) == 5 and cparts[:2] == ["api", "tapes"] and cparts[3:5] == ["scenes", "delete"]:
                 scenes = self.body().get("scenes")
                 if not isinstance(scenes, list) or not scenes:
-                    return self.json({"error": "brak listy scen"}, 400)
+                    return self.json({"error": "Missing scene list"}, 400)
                 return self.json(ENGINE.start_delete_scenes(cparts[2], scenes), 202)
             if len(cparts) == 4 and cparts[:2] == ["api", "tapes"] and cparts[3] == "rename":
                 return self.json(ENGINE.rename_tape(cparts[2], self.body().get("new_id", "")))
             if len(cparts) == 4 and cparts[:2] == ["api", "tapes"] and cparts[3] == "scene-dates":
                 dates = self.body().get("dates")
                 if not isinstance(dates, dict) or not dates:
-                    return self.json({"error": "brak dat scen"}, 400)
+                    return self.json({"error": "Missing scene dates"}, 400)
                 return self.json(ENGINE.set_scene_dates(cparts[2], dates))
             if len(cparts) == 4 and cparts[:2] == ["api", "tapes"] and cparts[3] == "meta":
                 b = self.body()
@@ -607,7 +607,7 @@ class Handler(BaseHTTPRequestHandler):
         raw DV file — see Engine.preview_procs; never touches the FireWire capture)."""
         procs = ENGINE.preview_procs()
         if not procs:
-            return self.json({"error": "brak aktywnego zgrywania"}, 404)
+            return self.json({"error": "No capture in progress"}, 404)
         tail, ff = procs
         try:
             self.send_response(HTTPStatus.OK)

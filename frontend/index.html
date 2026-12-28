@@ -64,8 +64,8 @@
     <div class="flex items-center gap-2.5 py-6">
       <img src="/favicon.svg" width="36" height="36" class="h-9 w-9 rounded-lg" alt="">
       <span>
-        <span data-i18n="app.name" class="block font-bold leading-tight text-gray-800 dark:text-white/90"></span>
-        <span class="block text-[11px] font-mono text-gray-400" data-i18n="app.subtitle"></span>
+        <span data-i18n="app.name" class="block font-bold leading-tight text-gray-800 dark:text-white/90">MiniDV Archiver</span>
+        <span class="block text-[11px] font-mono text-gray-400" data-i18n="app.subtitle">IEEE 1394 · lossless</span>
       </span>
     </div>
     <nav class="mt-2 flex flex-col overflow-y-auto no-scrollbar">
@@ -73,13 +73,13 @@
       <ul class="flex flex-col gap-1">
         <li class="capture-only"><a href="#pulpit" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M5.5 3.25C4.26 3.25 3.25 4.26 3.25 5.5V9C3.25 10.24 4.26 11.25 5.5 11.25H9C10.24 11.25 11.25 10.24 11.25 9V5.5C11.25 4.26 10.24 3.25 9 3.25H5.5ZM5.5 12.75C4.26 12.75 3.25 13.76 3.25 15V18.5C3.25 19.74 4.26 20.75 5.5 20.75H9C10.24 20.75 11.25 19.74 11.25 18.5V15C11.25 13.76 10.24 12.75 9 12.75H5.5ZM12.75 5.5C12.75 4.26 13.76 3.25 15 3.25H18.5C19.74 3.25 20.75 4.26 20.75 5.5V9C20.75 10.24 19.74 11.25 18.5 11.25H15C13.76 11.25 12.75 10.24 12.75 9V5.5ZM15 12.75C13.76 12.75 12.75 13.76 12.75 15V18.5C12.75 19.74 13.76 20.75 15 20.75H18.5C19.74 20.75 20.75 19.74 20.75 18.5V15C20.75 13.76 19.74 12.75 18.5 12.75H15Z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.pulpit">Pulpit</span></a></li>
+          <span class="menu-item-text" data-i18n="sec.pulpit">Dashboard</span></a></li>
         <li><a href="#timeline" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M7.5 2.25a.75.75 0 01.75.75v1.25h7.5V3a.75.75 0 011.5 0v1.25h.25A3.25 3.25 0 0122.25 7.5v9.75a3.25 3.25 0 01-3.25 3.25H5a3.25 3.25 0 01-3.25-3.25V7.5A3.25 3.25 0 015 4.25h.75V3a.75.75 0 01.75-.75zM3.25 9v8.25c0 .966.784 1.75 1.75 1.75h14a1.75 1.75 0 001.75-1.75V9H3.25zm3 3.5a1 1 0 112 0 1 1 0 01-2 0zm4.75 0a1 1 0 112 0 1 1 0 01-2 0zm4.75 0a1 1 0 112 0 1 1 0 01-2 0zM7.25 16.25a1 1 0 112 0 1 1 0 01-2 0zm4.75 0a1 1 0 112 0 1 1 0 01-2 0z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.timeline">Oś czasu</span></a></li>
+          <span class="menu-item-text" data-i18n="sec.timeline">Timeline</span></a></li>
         <li><a href="#osoby" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M9 3.25a4.25 4.25 0 100 8.5 4.25 4.25 0 000-8.5zM6.25 7.5a2.75 2.75 0 115.5 0 2.75 2.75 0 01-5.5 0zM2.25 18.5A5.25 5.25 0 017.5 13.25h3a5.25 5.25 0 015.25 5.25v1.5a.75.75 0 01-1.5 0v-1.5a3.75 3.75 0 00-3.75-3.75h-3a3.75 3.75 0 00-3.75 3.75v1.5a.75.75 0 01-1.5 0v-1.5zM15.5 4a.75.75 0 01.75-.75 3.75 3.75 0 010 7.5.75.75 0 010-1.5 2.25 2.25 0 000-4.5.75.75 0 01-.75-.75zM17.25 14a.75.75 0 01.75-.75A3.75 3.75 0 0121.75 17v3a.75.75 0 01-1.5 0v-3A2.25 2.25 0 0018 14.75a.75.75 0 01-.75-.75z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.osoby">Osoby</span></a></li>
+          <span class="menu-item-text" data-i18n="sec.osoby">People</span></a></li>
         <li><a href="#films" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg width="24" height="24" viewBox="0 0 24 24" class="menu-item-icon-inactive" aria-hidden="true">
             <path fill-rule="evenodd" d="M5 3.5h14a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3ZM7 5h10v14H7z
@@ -90,25 +90,25 @@
           <span class="menu-item-text" data-i18n="sec.films">Films</span></a></li>
         <li><a href="#szukaj" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M10.5 3.25a7.25 7.25 0 104.55 12.9l4.4 4.4a.75.75 0 101.06-1.06l-4.4-4.4A7.25 7.25 0 0010.5 3.25zM4.75 10.5a5.75 5.75 0 1111.5 0 5.75 5.75 0 01-11.5 0z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.szukaj">Szukaj</span><span id="navBasket" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
+          <span class="menu-item-text" data-i18n="sec.szukaj">Search</span><span id="navBasket" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
         <li><a href="#zadania" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 8.25a3.75 3.75 0 100 7.5 3.75 3.75 0 000-7.5zM9.75 12a2.25 2.25 0 114.5 0 2.25 2.25 0 01-4.5 0z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M11.98 1.25c-.86 0-1.57 0-2.15.05-.6.05-1.13.15-1.62.42a3.75 3.75 0 00-1.44 1.44c-.24.42-.35.88-.4 1.4l-.02.16-.14.08-.14-.08a3.75 3.75 0 00-5.12 1.37c-.28.48-.38 1.02-.43 1.62-.05.58-.05 1.29-.05 2.15v.03c0 .86 0 1.57.05 2.15.05.6.15 1.14.43 1.62a3.75 3.75 0 001.37 1.37l.14.08.14.08.02.16c.05.52.16.98.4 1.4a3.75 3.75 0 001.44 1.44c.49.27 1.02.37 1.62.42.58.05 1.29.05 2.15.05h.04c.86 0 1.57 0 2.15-.05.6-.05 1.13-.15 1.62-.42a3.75 3.75 0 001.44-1.44c.24-.42.35-.88.4-1.4l.02-.16.14-.08.14.08a3.75 3.75 0 005.12-1.37c.28-.48.38-1.02.43-1.62.05-.58.05-1.29.05-2.15v-.04c0-.85 0-1.56-.05-2.14-.05-.6-.15-1.14-.43-1.62a3.75 3.75 0 00-1.37-1.37l-.14-.08-.14-.08-.02-.16a3.86 3.86 0 00-.4-1.4 3.75 3.75 0 00-1.44-1.44c-.49-.27-1.02-.37-1.62-.42-.58-.05-1.29-.05-2.15-.05h-.04z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.zadania">Zadania</span><span id="navJobs" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
+          <span class="menu-item-text" data-i18n="sec.zadania">Tasks</span><span id="navJobs" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
         <li class="capture-only"><a href="#kasety" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M3.25 7A3.75 3.75 0 017 3.25h10A3.75 3.75 0 0120.75 7v10A3.75 3.75 0 0117 20.75H7A3.75 3.75 0 013.25 17V7zM7 4.75A2.25 2.25 0 004.75 7v10A2.25 2.25 0 007 19.25h10A2.25 2.25 0 0019.25 17V7A2.25 2.25 0 0017 4.75H7z"/><path d="M8 8.75a.75.75 0 100 1.5.75.75 0 000-1.5zM8 13.75a.75.75 0 100 1.5.75.75 0 000-1.5zM15.25 9.5a.75.75 0 011.5 0 .75.75 0 01-1.5 0zM16 13.75a.75.75 0 100 1.5.75.75 0 000-1.5zM10 12a2 2 0 114 0 2 2 0 01-4 0z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.kasety">Kasety</span><span id="navTapes" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
+          <span class="menu-item-text" data-i18n="sec.kasety">Tapes</span><span id="navTapes" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
         <li><a href="#media" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M9.07 3.25a2.25 2.25 0 00-1.95 1.13l-.8 1.37H5A2.75 2.75 0 002.25 8.5v9A2.75 2.75 0 005 20.25h14a2.75 2.75 0 002.75-2.75v-9A2.75 2.75 0 0019 5.75h-1.32l-.8-1.37a2.25 2.25 0 00-1.95-1.13H9.07zM8.42 5.13a.75.75 0 01.65-.38h5.86c.27 0 .51.14.65.38l1.02 1.74c.13.23.38.38.65.38H19c.69 0 1.25.56 1.25 1.25v9c0 .69-.56 1.25-1.25 1.25H5c-.69 0-1.25-.56-1.25-1.25v-9c0-.69.56-1.25 1.25-1.25h1.75c.27 0 .52-.15.65-.38l1.02-1.74zM12 9.25a3.75 3.75 0 100 7.5 3.75 3.75 0 000-7.5zM9.75 13a2.25 2.25 0 114.5 0 2.25 2.25 0 01-4.5 0z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.media">Zdjęcia i filmy</span><span id="navMedia" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
+          <span class="menu-item-text" data-i18n="sec.media">Photos &amp; videos</span><span id="navMedia" class="menu-dropdown-badge menu-dropdown-badge-inactive ml-auto"></span></a></li>
         <li class="capture-only"><a href="#duplikaty" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M9 3.25A2.75 2.75 0 006.25 6v.25H6A2.75 2.75 0 003.25 9v9A2.75 2.75 0 006 20.75h9A2.75 2.75 0 0017.75 18v-.25H18A2.75 2.75 0 0020.75 15V6A2.75 2.75 0 0018 3.25H9zM16.25 15c0 .69-.56 1.25-1.25 1.25H6c-.69 0-1.25-.56-1.25-1.25V9c0-.69.56-1.25 1.25-1.25h9c.69 0 1.25.56 1.25 1.25v6zm1.5-1.25V9A2.75 2.75 0 0015 6.25H7.75V6c0-.69.56-1.25 1.25-1.25h9c.69 0 1.25.56 1.25 1.25v9c0 .69-.56 1.25-1.25 1.25h-.25z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.duplikaty">Duplikaty</span></a></li>
+          <span class="menu-item-text" data-i18n="sec.duplikaty">Duplicates</span></a></li>
         <li><a href="#logi" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M6 2.25A2.75 2.75 0 003.25 5v14A2.75 2.75 0 006 21.75h12A2.75 2.75 0 0020.75 19V8.31c0-.6-.24-1.17-.66-1.6l-4.05-4.05a2.25 2.25 0 00-1.6-.66H6zM4.75 5c0-.69.56-1.25 1.25-1.25h7.25V7A2.25 2.25 0 0015.5 9.25h3.75V19c0 .69-.56 1.25-1.25 1.25H6c-.69 0-1.25-.56-1.25-1.25V5z"/><path d="M7.5 12.25a.75.75 0 000 1.5h9a.75.75 0 000-1.5h-9zM7.5 15.75a.75.75 0 000 1.5h9a.75.75 0 000-1.5h-9zM6.75 9.5a.75.75 0 01.75-.75h3a.75.75 0 010 1.5h-3a.75.75 0 01-.75-.75z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.logi">Logi</span></a></li>
+          <span class="menu-item-text" data-i18n="sec.logi">Logs</span></a></li>
         <li><a href="#info" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 3.25a8.75 8.75 0 100 17.5 8.75 8.75 0 000-17.5zM4.75 12a7.25 7.25 0 1114.5 0 7.25 7.25 0 01-14.5 0z"/><path d="M12 10.75a.75.75 0 01.75.75v5a.75.75 0 01-1.5 0v-5a.75.75 0 01.75-.75zM12 7a1 1 0 100 2 1 1 0 000-2z"/></svg>
-          <span class="menu-item-text" data-i18n="sec.info">Informacje</span></a></li>
+          <span class="menu-item-text" data-i18n="sec.info">About</span></a></li>
       </ul>
     </nav>
     <div id="sideCam" class="capture-only mt-auto py-4 text-[11px] font-mono text-gray-400 whitespace-pre-line">—</div>
@@ -127,15 +127,11 @@
       <div class="ml-auto flex items-center gap-2.5">
         <select id="workspacePick" data-i18n-title="workspace.label" title="Workspace"
           class="h-9 max-w-[9rem] rounded-lg border border-gray-200 bg-white px-2 text-theme-xs font-medium text-gray-600 dark:border-gray-800 dark:bg-white/[0.06] dark:text-gray-300"></select>
-        <button id="workspaceAdd" data-i18n-title="workspace.addTitle" title="Nowy workspace"
+        <button id="workspaceAdd" data-i18n-title="workspace.addTitle" title="New workspace"
           class="rounded-lg border border-gray-200 px-2 py-1.5 text-theme-xs font-medium text-gray-600 hover:border-brand-500 hover:text-brand-500 dark:border-gray-800 dark:text-gray-300">+</button>
-        <span id="camPill" class="capture-only inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-500 dark:border-gray-800 dark:text-gray-400" data-i18n="cam.pill.connecting">ŁĄCZENIE…</span>
+        <span id="camPill" class="capture-only inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-medium text-gray-500 dark:border-gray-800 dark:text-gray-400" data-i18n="cam.pill.connecting">CONNECTING…</span>
         <span id="diskPill" class="hidden sm:inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-theme-xs font-mono text-gray-500 dark:border-gray-800 dark:text-gray-400">—</span>
-        <select id="langPick" data-i18n-title="lang.label" title="Język"
-          class="h-9 rounded-lg border border-gray-200 bg-white px-2 text-theme-xs font-medium text-gray-600 dark:border-gray-800 dark:bg-white/[0.06] dark:text-gray-300">
-          <option value="en">EN</option><option value="pl">PL</option>
-        </select>
-        <button @click="darkMode=!darkMode" class="rounded-full border border-gray-200 p-2 text-gray-500 hover:text-brand-500 dark:border-gray-800 dark:text-gray-400" data-i18n-title="theme.title" title="Motyw">
+        <button @click="darkMode=!darkMode" class="rounded-full border border-gray-200 p-2 text-gray-500 hover:text-brand-500 dark:border-gray-800 dark:text-gray-400" data-i18n-title="theme.title" title="Theme">
           <svg x-show="!darkMode" width="18" height="18" viewBox="0 0 24 24" class="fill-current"><path d="M12 3a1 1 0 011 1v1a1 1 0 11-2 0V4a1 1 0 011-1zm0 14a5 5 0 100-10 5 5 0 000 10zm8-5a1 1 0 01-1 1h-1a1 1 0 110-2h1a1 1 0 011 1zM6 12a1 1 0 01-1 1H4a1 1 0 110-2h1a1 1 0 011 1zm12.36 6.36a1 1 0 01-1.41 0l-.71-.71a1 1 0 011.41-1.41l.71.7a1 1 0 010 1.42zM7.76 7.76a1 1 0 01-1.41 0l-.71-.71A1 1 0 017.05 5.6l.71.71a1 1 0 010 1.41zm10.6-2.12a1 1 0 010 1.41l-.71.71a1 1 0 11-1.41-1.41l.7-.71a1 1 0 011.42 0zM7.76 16.24a1 1 0 010 1.41l-.71.71a1 1 0 01-1.41-1.41l.71-.71a1 1 0 011.41 0zM12 19a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1z"/></svg>
           <svg x-show="darkMode" x-cloak width="18" height="18" viewBox="0 0 24 24" class="fill-current"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
         </button>
@@ -147,14 +143,14 @@
     <main>
       <div class="mx-auto max-w-(--breakpoint-2xl) space-y-6 p-4 md:p-6">
 
-        <!-- Pulpit -->
+        <!-- Dashboard -->
         <section id="pulpit" class="capture-only scroll-mt-24 space-y-6">
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 md:gap-6">
             <div class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
               <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100 text-brand-500 dark:bg-gray-800">
                 <svg width="22" height="22" viewBox="0 0 24 24" class="fill-current"><path d="M4 6.5A2.5 2.5 0 016.5 4h9A2.5 2.5 0 0118 6.5v11A2.5 2.5 0 0115.5 20h-9A2.5 2.5 0 014 17.5v-11zM20 8l2.5-1.5v11L20 16V8z"/></svg>
               </div>
-              <span class="mt-4 block text-theme-sm text-gray-500 dark:text-gray-400" data-i18n="card.camera">Kamera</span>
+              <span class="mt-4 block text-theme-sm text-gray-500 dark:text-gray-400" data-i18n="card.camera">Camera</span>
               <h4 id="stCam" class="mt-1 text-title-sm font-bold text-gray-800 dark:text-white/90">—</h4>
               <span id="stCamSub" class="mt-1 block text-theme-xs font-mono text-gray-400">—</span>
             </div>
@@ -162,7 +158,7 @@
               <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100 text-brand-500 dark:bg-gray-800">
                 <svg width="22" height="22" viewBox="0 0 24 24" class="fill-current"><path d="M4 7a8 3 0 0116 0v10a8 3 0 01-16 0V7zm8 1c3.9 0 6-1 6-1s-2.1 1-6 1-6-1-6-1 2.1 1 6 1z"/></svg>
               </div>
-              <span class="mt-4 block text-theme-sm text-gray-500 dark:text-gray-400" data-i18n="card.free">Wolne miejsce</span>
+              <span class="mt-4 block text-theme-sm text-gray-500 dark:text-gray-400" data-i18n="card.free">Free space</span>
               <h4 id="stFree" class="mt-1 text-title-sm font-bold text-gray-800 dark:text-white/90">—</h4>
               <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"><div id="stBar" class="h-full rounded-full bg-brand-500" style="width:0"></div></div>
               <span id="stHours" class="mt-1 block text-theme-xs text-gray-400">—</span>
@@ -171,7 +167,7 @@
               <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100 text-brand-500 dark:bg-gray-800">
                 <svg width="22" height="22" viewBox="0 0 24 24" class="fill-current"><path d="M13 3v6h6l-8 12v-6H5l8-12z"/></svg>
               </div>
-              <span class="mt-4 block text-theme-sm text-gray-500 dark:text-gray-400" data-i18n="card.jobs">Zadania w toku</span>
+              <span class="mt-4 block text-theme-sm text-gray-500 dark:text-gray-400" data-i18n="card.jobs">Tasks running</span>
               <h4 id="stJobs" class="mt-1 text-title-sm font-bold text-gray-800 dark:text-white/90">0</h4>
               <span id="stJobsSub" class="mt-1 block text-theme-xs text-gray-400">—</span>
             </div>
@@ -179,86 +175,86 @@
               <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100 text-brand-500 dark:bg-gray-800">
                 <svg width="22" height="22" viewBox="0 0 24 24" class="fill-current"><path d="M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 2v2h2V7H7zm0 4v2h2v-2H7zm0 4v2h2v-2H7zm8-8v2h2V7h-2zm0 4v2h2v-2h-2zm0 4v2h2v-2h-2z"/></svg>
               </div>
-              <span class="mt-4 block text-theme-sm text-gray-500 dark:text-gray-400" data-i18n="card.tapes">Kasety</span>
+              <span class="mt-4 block text-theme-sm text-gray-500 dark:text-gray-400" data-i18n="card.tapes">Tapes</span>
               <h4 id="stTapes" class="mt-1 text-title-sm font-bold text-gray-800 dark:text-white/90">0</h4>
-              <span id="stTapesSub" class="mt-1 block text-theme-xs text-gray-400" data-i18n="card.tapes.sub">zarchiwizowane</span>
+              <span id="stTapesSub" class="mt-1 block text-theme-xs text-gray-400" data-i18n="card.tapes.sub">archived</span>
             </div>
           </div>
 
           <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-              <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="capture.title">Nowe zgrywanie</h2>
-              <span id="capState" class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-theme-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300" data-i18n="state.IDLE">BEZCZYNNY</span>
+              <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="capture.title">New capture</h2>
+              <span id="capState" class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-theme-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300" data-i18n="state.IDLE">IDLE</span>
             </div>
             <div class="p-5">
               <div class="flex flex-wrap gap-2.5">
                 <input id="tape" data-i18n-ph="capture.tape.ph" placeholder="auto: TAPE-0001"
                   class="h-11 flex-1 min-w-[13rem] rounded-lg border border-gray-200 bg-transparent px-4 text-sm text-gray-800 outline-none focus:border-brand-500 dark:border-gray-800 dark:text-white/90">
-                <button id="start" class="h-11 rounded-lg bg-brand-500 px-5 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50" data-i18n="btn.start">Rozpocznij</button>
-                <button id="cancel" class="h-11 rounded-lg border border-gray-200 px-5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-800 dark:text-gray-300 dark:hover:bg-white/5" data-i18n="btn.cancel">Przerwij</button>
+                <button id="start" class="h-11 rounded-lg bg-brand-500 px-5 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50" data-i18n="btn.start">Start</button>
+                <button id="cancel" class="h-11 rounded-lg border border-gray-200 px-5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-800 dark:text-gray-300 dark:hover:bg-white/5" data-i18n="btn.cancel">Stop</button>
               </div>
               <label class="mt-3 flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                <input id="manual" type="checkbox" class="h-4 w-4 accent-brand-500"> <span data-i18n="capture.manual">Tryb ręczny — po starcie naciśnij PLAY na kamerze</span>
+                <input id="manual" type="checkbox" class="h-4 w-4 accent-brand-500"> <span data-i18n="capture.manual">Manual mode — press PLAY on the camera after starting</span>
               </label>
               <label class="mt-3 flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                <span data-i18n="capture.tzLabel">Strefa czasowa zegara kamery:</span>
+                <span data-i18n="capture.tzLabel">Camera clock's timezone:</span>
                 <select id="captureTz" class="h-9 rounded-lg border border-gray-200 bg-transparent px-2 text-theme-sm text-gray-800 outline-none focus:border-brand-500 dark:border-gray-800 dark:text-white/90">
                   <option id="captureTzDefault" value=""></option>
-                  <option value="Europe/Warsaw">Europa/Warszawa</option>
+                  <option value="Europe/Warsaw">Europe/Warsaw</option>
                   <option value="UTC">UTC</option>
-                  <option value="Europe/London">Europa/Londyn</option>
-                  <option value="America/New_York">Ameryka/Nowy Jork</option>
-                  <option value="America/Los_Angeles">Ameryka/Los Angeles</option>
-                  <option value="Asia/Tokyo">Azja/Tokio</option>
+                  <option value="Europe/London">Europe/London</option>
+                  <option value="America/New_York">America/New York</option>
+                  <option value="America/Los_Angeles">America/Los Angeles</option>
+                  <option value="Asia/Tokyo">Asia/Tokyo</option>
                 </select>
               </label>
               <p id="captureWsNote" class="mt-2 text-theme-xs text-gray-400"></p>
-              <p id="manualHint" class="mt-2 text-theme-xs text-gray-400" hidden data-i18n="capture.manualHint">Sterowanie AV/C wyłączone — transport obsługujesz przyciskami na kamerze.</p>
+              <p id="manualHint" class="mt-2 text-theme-xs text-gray-400" hidden data-i18n="capture.manualHint">AV/C control disabled — drive transport with the buttons on the camera.</p>
               <div id="avc" class="mt-3 flex gap-2" hidden>
-                <button data-action="rewind" class="rounded-lg border border-gray-200 px-3 py-1.5 text-theme-xs text-gray-600 hover:border-brand-500 dark:border-gray-800 dark:text-gray-300" data-i18n="avc.rewind">⏮ Przewiń</button>
-                <button data-action="play"   class="rounded-lg border border-gray-200 px-3 py-1.5 text-theme-xs text-gray-600 hover:border-brand-500 dark:border-gray-800 dark:text-gray-300" data-i18n="avc.play">▶ Odtwórz</button>
+                <button data-action="rewind" class="rounded-lg border border-gray-200 px-3 py-1.5 text-theme-xs text-gray-600 hover:border-brand-500 dark:border-gray-800 dark:text-gray-300" data-i18n="avc.rewind">⏮ Rewind</button>
+                <button data-action="play"   class="rounded-lg border border-gray-200 px-3 py-1.5 text-theme-xs text-gray-600 hover:border-brand-500 dark:border-gray-800 dark:text-gray-300" data-i18n="avc.play">▶ Play</button>
                 <button data-action="stop"   class="rounded-lg border border-gray-200 px-3 py-1.5 text-theme-xs text-gray-600 hover:border-brand-500 dark:border-gray-800 dark:text-gray-300" data-i18n="avc.stop">■ Stop</button>
               </div>
               <ol id="manualSteps" class="mt-3 list-decimal space-y-1 pl-5 text-theme-xs text-gray-400" hidden>
-                <li data-i18n="capture.step1">Kliknij „Rozpocznij”.</li>
-                <li data-i18n-html="capture.step2">Gdy status pokaże <b>CZEKAM NA PLAY</b>, naciśnij <b>PLAY</b> na kamerze.</li>
-                <li data-i18n-html="capture.step3">Po materiale naciśnij <b>STOP</b> na kamerze — zapis zamknie się sam.</li>
+                <li data-i18n="capture.step1">Click “Start”.</li>
+                <li data-i18n-html="capture.step2">When the status shows <b>WAITING FOR PLAY</b>, press <b>PLAY</b> on the camera.</li>
+                <li data-i18n-html="capture.step3">When the footage ends press <b>STOP</b> on the camera — the capture closes itself.</li>
               </ol>
               <div id="capProgress" class="mt-3 hidden flex-wrap items-center gap-4 rounded-lg bg-gray-50 px-3 py-2 text-theme-xs text-gray-600 dark:bg-black/40 dark:text-gray-300">
                 <span data-i18n="capture.elapsed">Elapsed</span>: <b id="capElapsed" class="font-mono">0:00</b>
                 <span data-i18n="capture.captured">Captured</span>: <b id="capBytes" class="font-mono">0 MB</b>
               </div>
               <div id="capPreviewWrap" class="mt-3 hidden">
-                <span class="mb-1 block text-theme-xs text-gray-400" data-i18n="capture.preview">Live preview</span>
+                <span class="mb-1 block text-theme-xs text-gray-400" data-i18n="capture.preview">Live preview (muted)</span>
                 <img id="capPreview" class="w-full max-w-md rounded-lg border border-gray-200 bg-black dark:border-gray-800" alt="">
               </div>
-              <pre id="capLog" class="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-[11px] text-gray-500 dark:bg-black/40 dark:text-gray-400" data-i18n="capture.idle">Brak aktywnego zgrywania.</pre>
+              <pre id="capLog" class="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-[11px] text-gray-500 dark:bg-black/40 dark:text-gray-400" data-i18n="capture.idle">No capture running.</pre>
             </div>
           </div>
 
           <div class="viz-sysload rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-              <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="sysload.title">Obciążenie serwera</h2>
+              <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="sysload.title">Server load</h2>
               <span id="sysCores" class="text-theme-xs text-gray-400"></span>
             </div>
             <div class="p-5">
               <div class="grid grid-cols-3 gap-3">
                 <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
-                  <span class="block text-theme-xs text-gray-500 dark:text-gray-400" data-i18n="sysload.load1">Średnia 1 min</span>
+                  <span class="block text-theme-xs text-gray-500 dark:text-gray-400" data-i18n="sysload.load1">1 min average</span>
                   <div class="mt-1 flex items-baseline gap-2">
                     <b id="loadV1" class="font-mono text-title-sm font-bold text-gray-800 dark:text-white/90">—</b>
                     <span id="loadP1" class="rounded-full px-2 py-0.5 text-[11px] font-medium"></span>
                   </div>
                 </div>
                 <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
-                  <span class="block text-theme-xs text-gray-500 dark:text-gray-400" data-i18n="sysload.load5">Średnia 5 min</span>
+                  <span class="block text-theme-xs text-gray-500 dark:text-gray-400" data-i18n="sysload.load5">5 min average</span>
                   <div class="mt-1 flex items-baseline gap-2">
                     <b id="loadV5" class="font-mono text-title-sm font-bold text-gray-800 dark:text-white/90">—</b>
                     <span id="loadP5" class="rounded-full px-2 py-0.5 text-[11px] font-medium"></span>
                   </div>
                 </div>
                 <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
-                  <span class="block text-theme-xs text-gray-500 dark:text-gray-400" data-i18n="sysload.load15">Średnia 15 min</span>
+                  <span class="block text-theme-xs text-gray-500 dark:text-gray-400" data-i18n="sysload.load15">15 min average</span>
                   <div class="mt-1 flex items-baseline gap-2">
                     <b id="loadV15" class="font-mono text-title-sm font-bold text-gray-800 dark:text-white/90">—</b>
                     <span id="loadP15" class="rounded-full px-2 py-0.5 text-[11px] font-medium"></span>
@@ -267,23 +263,23 @@
               </div>
 
               <div class="mt-4">
-                <span class="block text-theme-xs text-gray-500 dark:text-gray-400" data-i18n="sysload.cpu">Procesor</span>
+                <span class="block text-theme-xs text-gray-500 dark:text-gray-400" data-i18n="sysload.cpu">CPU</span>
                 <div class="mt-1.5 flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
                   <div id="cpuUser" class="h-full" style="width:0%;background:var(--sys-1)"></div>
                   <div id="cpuSystem" class="h-full" style="width:0%;background:var(--sys-2)"></div>
                   <div id="cpuIowait" class="h-full" style="width:0%;background:var(--sys-3)"></div>
                 </div>
                 <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-theme-xs text-gray-500 dark:text-gray-400">
-                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full" style="background:var(--sys-1)"></i><span data-i18n="sysload.user">Użytkownik</span> <b id="cpuUserPct" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
+                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full" style="background:var(--sys-1)"></i><span data-i18n="sysload.user">User</span> <b id="cpuUserPct" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
                   <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full" style="background:var(--sys-2)"></i><span data-i18n="sysload.system">System</span> <b id="cpuSystemPct" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
-                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full" style="background:var(--sys-3)"></i><span data-i18n="sysload.iowait">We/wy</span> <b id="cpuIowaitPct" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
-                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full bg-gray-300 dark:bg-gray-700"></i><span data-i18n="sysload.idle">Bezczynny</span> <b id="cpuIdlePct" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
+                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full" style="background:var(--sys-3)"></i><span data-i18n="sysload.iowait">I/O wait</span> <b id="cpuIowaitPct" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
+                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full bg-gray-300 dark:bg-gray-700"></i><span data-i18n="sysload.idle">Idle</span> <b id="cpuIdlePct" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
                 </div>
               </div>
 
               <div class="mt-4">
                 <div class="flex items-center justify-between text-theme-xs text-gray-500 dark:text-gray-400">
-                  <span data-i18n="sysload.mem">Pamięć</span>
+                  <span data-i18n="sysload.mem">Memory</span>
                   <span id="memSummary" class="font-mono"></span>
                 </div>
                 <div class="mt-1.5 flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
@@ -291,9 +287,9 @@
                   <div id="memCache" class="h-full" style="width:0%;background:var(--sys-3)"></div>
                 </div>
                 <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-theme-xs text-gray-500 dark:text-gray-400">
-                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full" style="background:var(--sys-1)"></i><span data-i18n="sysload.used">Zajęte</span> <b id="memUsedVal" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
-                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full" style="background:var(--sys-3)"></i><span data-i18n="sysload.cache">Bufor/cache</span> <b id="memCacheVal" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
-                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full bg-gray-300 dark:bg-gray-700"></i><span data-i18n="sysload.free">Wolne</span> <b id="memFreeVal" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
+                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full" style="background:var(--sys-1)"></i><span data-i18n="sysload.used">Used</span> <b id="memUsedVal" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
+                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full" style="background:var(--sys-3)"></i><span data-i18n="sysload.cache">Buffers/cache</span> <b id="memCacheVal" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
+                  <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full bg-gray-300 dark:bg-gray-700"></i><span data-i18n="sysload.free">Free</span> <b id="memFreeVal" class="font-mono text-gray-700 dark:text-gray-300">—</b></span>
                 </div>
                 <div id="swapLine" class="mt-1.5 hidden text-theme-xs text-gray-400"></div>
               </div>
@@ -301,40 +297,40 @@
           </div>
         </section>
 
-        <!-- Zadania -->
+        <!-- Jobs -->
         <section id="zadania" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="tasks.title">Zadania w tle</h2>
+            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="tasks.title">Background tasks</h2>
           </div>
           <div id="jobs" class="space-y-3 p-5"></div>
         </section>
 
-        <!-- Kasety -->
+        <!-- Tapes -->
         <section id="kasety" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="tapes.title">Kasety</h2>
-            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="tapes.scent">Przeglądaj po taśmach — tak, jak zostały zgrane.</p>
+            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="tapes.title">Tapes</h2>
+            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="tapes.scent">Browse by tape — the way they were captured.</p>
           </div>
           <div id="tapeGrid" class="grid grid-cols-2 gap-4 p-5 sm:grid-cols-3 lg:grid-cols-4"></div>
           <div id="tapeDetail" tabindex="-1" class="hidden p-5 outline-none"></div>
         </section>
 
-        <!-- Zdjęcia i filmy -->
+        <!-- Photos and videos -->
         <section id="details" class="hidden text-theme-sm text-gray-800 dark:text-gray-200"></section>
         <section id="media" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="media.title">Zdjęcia i filmy</h2>
-            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="media.scent">Zdjęcia i nagrania z aparatów i telefonów — oryginały tylko do odczytu.</p>
+            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="media.title">Photos &amp; videos</h2>
+            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="media.scent">Photos and recordings from cameras and phones — the originals are read-only.</p>
             <div id="mediaBar" class="mt-3"></div>
           </div>
-          <div id="mediaView" class="p-5"><p class="text-theme-sm text-gray-400" data-i18n="loading">Wczytywanie…</p></div>
+          <div id="mediaView" class="p-5"><p class="text-theme-sm text-gray-400" data-i18n="loading">Loading…</p></div>
         </section>
 
-        <!-- Szukaj: what's in the pictures (vision service) + the editing basket -->
+        <!-- Search: what's in the pictures (vision service) + the editing basket -->
         <section id="szukaj" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="search.title">Szukaj w nagraniach</h2>
-            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="search.scent">Co jest na nagraniach i zdjęciach — rozpoznawane na tym komputerze, w tle.</p>
+            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="search.title">Search the recordings</h2>
+            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="search.scent">What's in the recordings and photos — recognised on this computer, in the background.</p>
             <div id="visionBar" class="mt-3"></div>
           </div>
           <div class="grid gap-5 p-5 xl:grid-cols-[1fr_340px]">
@@ -346,67 +342,67 @@
           </div>
         </section>
 
-        <!-- Duplikaty -->
+        <!-- Duplicates -->
         <section id="duplikaty" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="dup.title">Duplikaty</h2>
-            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="dup.scent">Te same nagrania z różnych zgrań tej samej kasety — porównaj i zostaw wersję z mniejszą liczbą błędów.</p>
+            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="dup.title">Duplicates</h2>
+            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="dup.scent">The same recordings from different captures of one tape — compare and keep the version with fewer errors.</p>
           </div>
-          <div id="dupView" class="p-5"><p class="text-theme-sm text-gray-400" data-i18n="loading">Wczytywanie…</p></div>
+          <div id="dupView" class="p-5"><p class="text-theme-sm text-gray-400" data-i18n="loading">Loading…</p></div>
         </section>
 
-        <!-- Oś czasu -->
+        <!-- Timeline -->
         <section id="timeline" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-200 px-5 py-4 dark:border-gray-800">
             <div>
-              <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="timeline.title">Oś czasu</h2>
-              <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="timeline.scent">Przeglądaj po dacie nagrania — sceny z różnych taśm razem.</p>
+              <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="timeline.title">Timeline</h2>
+              <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="timeline.scent">Browse by recording date — scenes from different tapes together.</p>
             </div>
             <div class="relative ml-auto">
               <button id="tlSourcesBtn" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-theme-xs font-medium text-gray-700 hover:border-brand-500 dark:border-gray-600 dark:bg-white/[0.06] dark:text-gray-200">
-                <span data-i18n="tl.sources">Źródła</span>: <span id="tlSourcesLabel"></span> ▾</button>
+                <span data-i18n="tl.sources">Sources</span>: <span id="tlSourcesLabel"></span> ▾</button>
               <div id="tlSourcesMenu" class="absolute right-0 z-30 mt-1 hidden w-44 rounded-xl border border-gray-200 bg-white p-1.5 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
                 <label class="capture-only flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-theme-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.06]"><input type="checkbox" data-src="dv" class="h-4 w-4 accent-brand-500"> <span data-i18n="tl.src.dv">MiniDV</span></label>
-                <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-theme-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.06]"><input type="checkbox" data-src="video" class="h-4 w-4 accent-brand-500"> <span data-i18n="tl.src.video">Wideo</span></label>
-                <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-theme-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.06]"><input type="checkbox" data-src="photo" class="h-4 w-4 accent-brand-500"> <span data-i18n="tl.src.photo">Zdjęcia</span></label>
+                <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-theme-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.06]"><input type="checkbox" data-src="video" class="h-4 w-4 accent-brand-500"> <span data-i18n="tl.src.video">Video</span></label>
+                <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-theme-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.06]"><input type="checkbox" data-src="photo" class="h-4 w-4 accent-brand-500"> <span data-i18n="tl.src.photo">Photos</span></label>
               </div>
             </div>
-            <button id="tlRefresh" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-theme-xs font-medium text-gray-700 hover:border-brand-500 hover:text-brand-500 dark:border-gray-600 dark:bg-white/[0.06] dark:text-gray-200" data-i18n="timeline.refresh">↻ Odśwież</button>
+            <button id="tlRefresh" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-theme-xs font-medium text-gray-700 hover:border-brand-500 hover:text-brand-500 dark:border-gray-600 dark:bg-white/[0.06] dark:text-gray-200" data-i18n="timeline.refresh">↻ Refresh</button>
           </div>
-          <div id="tlView" class="p-5"><p class="text-theme-sm text-gray-400" data-i18n="loading">Wczytywanie…</p></div>
+          <div id="tlView" class="p-5"><p class="text-theme-sm text-gray-400" data-i18n="loading">Loading…</p></div>
         </section>
 
         <section id="films" class="hidden rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]"></section>
 
-        <!-- Osoby -->
+        <!-- People -->
         <section id="osoby" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="people.title">Osoby</h2>
-            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="people.scent">Twarze rozpoznane w nagraniach — podpisz je, a zobaczysz każde nagranie z daną osobą.</p>
+            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="people.title">People</h2>
+            <p class="mt-0.5 text-theme-xs text-gray-400" data-i18n="people.scent">Faces found in your recordings — name them and see every recording with that person.</p>
             <div id="faceBar" class="mt-3"></div>
           </div>
-          <div id="peopleView" class="p-5"><p class="text-theme-sm text-gray-400" data-i18n="loading">Wczytywanie…</p></div>
+          <div id="peopleView" class="p-5"><p class="text-theme-sm text-gray-400" data-i18n="loading">Loading…</p></div>
         </section>
 
-        <!-- Logi -->
+        <!-- Logs -->
         <section id="logi" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="flex flex-wrap items-center gap-3 border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="logs.title">Logi</h2>
+            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="logs.title">Logs</h2>
             <select id="logPick" class="h-9 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-white/[0.06] dark:text-gray-200"></select>
             <label class="flex items-center gap-1.5 text-theme-xs text-gray-400"><input id="logFollow" type="checkbox" class="h-3.5 w-3.5 accent-brand-500" checked> <span data-i18n="logs.follow">auto-scroll</span></label>
           </div>
           <pre id="logView" class="m-5 h-[60vh] overflow-auto whitespace-pre-wrap rounded-xl bg-gray-50 p-4 text-[11px] leading-relaxed text-gray-600 dark:bg-black/40 dark:text-gray-300">—</pre>
         </section>
 
-        <!-- Informacje -->
+        <!-- About -->
         <section id="info" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="about.title">Informacje</h2>
+            <h2 class="text-base font-semibold text-gray-800 dark:text-white/90" data-i18n="about.title">About</h2>
           </div>
           <div class="space-y-5 p-5 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-            <p data-i18n-html="about.intro"><b class="text-gray-800 dark:text-white/90">MiniDV Archiver</b> — bezstratne zgrywanie i archiwizacja kaset MiniDV / DV przez FireWire (IEEE&nbsp;1394), z panelem do przeglądania nagrań. Masterem jest zawsze surowy strumień DV skompresowany <span class="font-mono">zstd</span> i zweryfikowany bajt‑po‑bajcie.</p>
+            <p data-i18n-html="about.intro"><b class="text-gray-800 dark:text-white/90">MiniDV Archiver</b> — lossless capture and archival of MiniDV / DV tapes over FireWire (IEEE&nbsp;1394), with a panel for reviewing what you captured. The master is always the raw DV stream, <span class="font-mono">zstd</span>-compressed and verified byte-for-byte.</p>
             <div>
-              <div class="mb-2 text-theme-xs font-medium uppercase tracking-wide text-gray-400" data-i18n="about.contact">Autor · kontakt</div>
+              <div class="mb-2 text-theme-xs font-medium uppercase tracking-wide text-gray-400" data-i18n="about.contact">Author · contact</div>
               <div class="flex flex-wrap gap-x-5 gap-y-2">
                 <a class="inline-flex items-center gap-2 text-brand-500 hover:underline" href="https://github.com/tomek10861" target="_blank" rel="noopener">
                   <svg width="18" height="18" viewBox="0 0 24 24" class="fill-current"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49l-.01-1.73c-2.78.62-3.37-1.36-3.37-1.36-.45-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.55-1.14-4.55-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.3 9.3 0 015 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.79-4.57 5.05.36.32.68.94.68 1.9l-.01 2.82c0 .27.18.59.69.49A10.02 10.02 0 0022 12.25C22 6.58 17.52 2 12 2z"/></svg>
@@ -419,11 +415,11 @@
               </div>
             </div>
             <div>
-              <div class="mb-2 text-theme-xs font-medium uppercase tracking-wide text-gray-400" data-i18n="about.license">Licencja</div>
-              <p data-i18n-html="about.licenseText"><b class="text-gray-800 dark:text-white/90">MIT</b> — kod jest wolny: można go używać, modyfikować i rozpowszechniać, także komercyjnie, zachowując notę o prawach autorskich. Pełny tekst w pliku <span class="font-mono">LICENSE</span> repozytorium.</p>
-              <p class="mt-1.5" data-i18n-html="about.credits">Dashboard oparty na <a class="text-brand-500 hover:underline" href="https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template" target="_blank" rel="noopener">TailAdmin</a> (MIT), Alpine.js (MIT), Tailwind CSS (MIT).</p>
+              <div class="mb-2 text-theme-xs font-medium uppercase tracking-wide text-gray-400" data-i18n="about.license">License</div>
+              <p data-i18n-html="about.licenseText"><b class="text-gray-800 dark:text-white/90">MIT</b> — the code is free: use, modify and redistribute it, commercially too, keeping the copyright notice. Full text in the repository <span class="font-mono">LICENSE</span> file.</p>
+              <p class="mt-1.5" data-i18n-html="about.credits">Dashboard based on <a class="text-brand-500 hover:underline" href="https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template" target="_blank" rel="noopener">TailAdmin</a> (MIT), Alpine.js (MIT), Tailwind CSS (MIT).</p>
             </div>
-            <p class="capture-only text-theme-xs text-gray-400" data-i18n="about.tools">Narzędzia zewnętrzne w runtime: dvgrab, ffmpeg, zstd, linux‑firewire‑utils.</p>
+            <p class="capture-only text-theme-xs text-gray-400" data-i18n="about.tools">External runtime tools: dvgrab, ffmpeg, zstd, linux-firewire-utils.</p>
           </div>
         </section>
 
@@ -442,13 +438,13 @@
     <video id="scModalVideo" controls playsinline preload="metadata" class="max-h-[75vh] w-full bg-black sm:rounded-t-lg"></video>
     <img id="scModalImg" alt="" class="hidden max-h-[80vh] w-full bg-black object-contain sm:rounded-t-lg">
     <div id="scFrameBar" class="flex flex-wrap items-center justify-center gap-1.5 bg-gray-900 px-2 py-1.5 text-theme-xs text-white">
-      <button data-frame-step="-5" class="rounded-md bg-white/10 px-2 py-1 hover:bg-white/20" data-i18n-title="frame.back5" title="−5">⏪ 5</button>
-      <button data-frame-step="-1" class="rounded-md bg-white/10 px-2 py-1 hover:bg-white/20" data-i18n-title="frame.back1" title="−1">◀ 1</button>
-      <button data-frame-toggle class="rounded-md bg-white/10 px-3 py-1 hover:bg-white/20" data-i18n-title="frame.toggle" title="⏯">⏯</button>
-      <button data-frame-step="1" class="rounded-md bg-white/10 px-2 py-1 hover:bg-white/20" data-i18n-title="frame.fwd1" title="+1">1 ▶</button>
-      <button data-frame-step="5" class="rounded-md bg-white/10 px-2 py-1 hover:bg-white/20" data-i18n-title="frame.fwd5" title="+5">5 ⏩</button>
+      <button data-frame-step="-5" class="rounded-md bg-white/10 px-2 py-1 hover:bg-white/20" data-i18n-title="frame.back5" title="5 frames back (Shift + ,)">⏪ 5</button>
+      <button data-frame-step="-1" class="rounded-md bg-white/10 px-2 py-1 hover:bg-white/20" data-i18n-title="frame.back1" title="1 frame back (,)">◀ 1</button>
+      <button data-frame-toggle class="rounded-md bg-white/10 px-3 py-1 hover:bg-white/20" data-i18n-title="frame.toggle" title="Play / pause">⏯</button>
+      <button data-frame-step="1" class="rounded-md bg-white/10 px-2 py-1 hover:bg-white/20" data-i18n-title="frame.fwd1" title="1 frame forward (.)">1 ▶</button>
+      <button data-frame-step="5" class="rounded-md bg-white/10 px-2 py-1 hover:bg-white/20" data-i18n-title="frame.fwd5" title="5 frames forward (Shift + .)">5 ⏩</button>
       <span id="scFrameTime" class="ml-2 min-w-[6rem] font-mono text-gray-300">0:00.00</span>
-      <span class="hidden text-[11px] text-gray-400 sm:inline" data-i18n="frame.keys">, / . = klatka · Shift = 5</span>
+      <span class="hidden text-[11px] text-gray-400 sm:inline" data-i18n="frame.keys">, / . = one frame · Shift = 5</span>
     </div>
     <div class="rounded-b-lg bg-white p-3 dark:bg-gray-900">
       <div id="scModalTitle" class="text-sm font-semibold text-gray-800 dark:text-white/90"></div>

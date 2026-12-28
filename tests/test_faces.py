@@ -28,7 +28,7 @@ def _scene(store, tape, scene, ws, person, times=(1, 2)):
 def test_face_scan_is_a_singleton_and_cancellable(tmp_path):
     s = _store(tmp_path)
     s.enqueue_face_scan("manual")
-    with pytest.raises(RuntimeError, match="już trwa"):
+    with pytest.raises(RuntimeError, match="already running"):
         s.enqueue_face_scan("cron")               # cron (or a second click) can't start another
     b = s.claim_face_scan()
     assert b["status"] == "RUNNING"

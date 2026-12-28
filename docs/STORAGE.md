@@ -1,8 +1,21 @@
 # Storage
 
-Dedykowany SSD: Kingston SKC400S371T, serial `50026B72670515AA`, 1 024 209 543 168 B. Dysk systemowy to osobny Lexar NVMe. Kingston nie był root, boot, swap, RAID ani zamontowanym filesystemem; zawierał pusty thin-pool LVM `SSD-DATA` bez thin volumes.
+Bind persistent storage to `/srv/minidv` in the containers. Keep source photo and
+video libraries on separate read-only mounts. See the [library setup guide](mac-library.md).
 
-Utworzono GPT, jedną partycję ext4 z etykietą `MINIDV_ARCHIVE`, UUID `5d4f9391-bb58-495a-8cd4-751e60bb69b3`, montowaną w `/srv/minidv` przez `/etc/fstab` z `defaults,noatime,nofail,x-systemd.device-timeout=30`. Ext4 wybrano ze względu na stabilność, fsck/recovery i dobrą obsługę dużych plików. Rezerwa root wynosi 0%, bo to dedykowany wolumen danych.
+| Directory | Contents |
+|---|---|
+| `state/` | Catalog, face assignments, analysis databases and model files |
+| `media/` | Generated thumbnails and browser copies |
+| `memories/` | Generated films |
+| `tapes/` | Archived captures |
+| `working/`, `failed/` | Incomplete captures and processing files |
+| `logs/`, `tmp/` | Logs and temporary files |
 
-Katalogi: `tapes`, `working`, `failed`, `logs`, `tmp`, `state`. Przed capture wymagane jest domyślnie 80 GiB wolnego. UI pokazuje pojemność i konserwatywną liczbę godzin DV. Recovery: zatrzymać usługę, sprawdzić SMART, odmontować i wykonać `e2fsck -f /dev/disk/by-label/MINIDV_ARCHIVE`; niedokończone capture pozostają w `working/`.
+The default capture threshold is 80 GiB of free space. The dashboard estimates
+remaining DV capture time. Check that the expected volume is mounted before
+starting a capture.
 
+For recovery, stop services using the affected volume, check drive health and
+unmount the filesystem before running filesystem repair tools. Inspect
+`working/` for incomplete captures before resuming.

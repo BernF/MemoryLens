@@ -1,4 +1,4 @@
-"""Films about one person ("Zmontuj film"), close to the iPhone's Memories.
+"""Films about one person ("Make a film"), close to the iPhone's Memories.
 
 A memory is planned from what face recognition already knows — which scenes,
 photos and videos a person is in and in which seconds, how good each face is,
@@ -42,10 +42,6 @@ MIN_PIECE, MAX_PIECE = 2.6, 7.5
 TITLE_S = 4.0
 END_S = 4.0
 LENGTHS = {"short": 50, "medium": 110, "long": 180, "5min": 300, "10min": 600, "15min": 900}
-MONTHS_PL = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września",
-             "października", "listopada", "grudnia"]
-MONTHS_PL_NOM = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień",
-                 "październik", "listopad", "grudzień"]
 MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
              "November", "December"]
 
@@ -81,7 +77,7 @@ def builtin_catalogue() -> list[dict]:
     return [{"id": "kml-" + _slug(t), "title": t, "artist": "Kevin MacLeod", "mood": mood, "source": "incompetech",
              "url": _INCOMPETECH + urllib.parse.quote(t) + ".mp3", "page": "https://incompetech.com",
              "license": "CC BY 4.0",
-             "credit": f"„{t}” Kevin MacLeod (incompetech.com), licencja CC BY 4.0"} for t, mood in _MACLEOD]
+             "credit": f"“{t}” Kevin MacLeod (incompetech.com), licensed under CC BY 4.0"} for t, mood in _MACLEOD]
 
 
 def _music_dirs(config) -> tuple[Path, Path]:
@@ -166,13 +162,13 @@ def ensure_track(config, tid: str, fetch=_http_json, download=None) -> tuple[dic
     if tid.startswith("own-"):
         t = next((x for x in catalogue(config) if x["id"] == tid), None)
         if not t:
-            raise ValueError("nie ma takiego utworu")
+            raise ValueError("Track not found")
         return t, Path(t.pop("_path"))
     t = next((x for x in builtin_catalogue() if x["id"] == tid), None)
     if t is None:
         m = _OV_ID.match(tid)
         if not m:
-            raise ValueError("nie ma takiego utworu")
+            raise ValueError("Track not found")
         meta = cache / f"{tid}.json"
         if meta.exists():
             t = json.loads(meta.read_text())
@@ -187,7 +183,7 @@ def ensure_track(config, tid: str, fetch=_http_json, download=None) -> tuple[dic
         probe = _duration(tmp)
         if not probe:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError("pobrany plik nie jest dźwiękiem")
+            raise RuntimeError("Downloaded file is not audio")
         p = cache / f"{tid}{ext if ext != '.audio' else '.mp3'}"
         tmp.replace(p)
     return t, p
@@ -195,14 +191,14 @@ def ensure_track(config, tid: str, fetch=_http_json, download=None) -> tuple[dic
 
 def _download(url: str, dest: Path, limit: int = 60 * 1024 * 1024) -> None:
     if not url.startswith("https://"):
-        raise ValueError("tylko https")
+        raise ValueError("HTTPS required")
     req = urllib.request.Request(url, headers={"User-Agent": "minidv-archiver (family archive)"})
     with urllib.request.urlopen(req, timeout=60) as r, dest.open("wb") as f:   # noqa: S310
         got = 0
         while chunk := r.read(1 << 16):
             got += len(chunk)
             if got > limit:
-                raise RuntimeError("plik za duży")
+                raise RuntimeError("File too large")
             f.write(chunk)
 
 
@@ -498,16 +494,16 @@ def total_length(items: list[dict], fade=XFADE) -> float:
 
 
 # ---- captions / title / credits -------------------------------------------
-def caption(date: str | None, lang: str = "pl") -> str | None:
+def caption(date: str | None) -> str | None:
     if not date or date == "unknown":
         return None
     y = date[:4]
     if len(date) >= 10:
         m, d = int(date[5:7]), int(date[8:10])
-        return f"{d} {MONTHS_PL[m - 1]} {y}" if lang == "pl" else f"{MONTHS_EN[m - 1]} {d}, {y}"
+        return f"{MONTHS_EN[m - 1]} {d}, {y}"
     if len(date) >= 7:
         m = int(date[5:7])
-        return f"{MONTHS_PL_NOM[m - 1]} {y}" if lang == "pl" else f"{MONTHS_EN[m - 1]} {y}"
+        return f"{MONTHS_EN[m - 1]} {y}"
     return y
 
 
@@ -753,7 +749,7 @@ def _join_batches(parts, durations, work, pre, report, check, overlaps, batch_si
 
 
 def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, music: tuple[dict, Path] | None,
-           offset: float = 0.0, lang: str = "pl", w: int | None = None, h: int | None = None, progress=None,
+           offset: float = 0.0, w: int | None = None, h: int | None = None, progress=None,
            check=lambda: None, nice: bool = True, timing=None) -> float:
     """Render a planned film (items with ``d`` from fit_to_beats). Returns its length."""
     w, h = w or W, h or H
@@ -773,7 +769,7 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
         for i, c in enumerate(plan):
             check()
             _check_space(work)
-            cap_text = caption(c.get("date"), lang)
+            cap_text = caption(c.get("date"))
             cap = None
             if cap_text and cap_text != last_cap:
                 cap = work / f"cap{i:03d}.png"
@@ -794,7 +790,7 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
         credit = music[0].get("credit") if music else None
         credits = work / "end.png"
         text_layer(credits, [(title, 56, True), (subtitle, 30, False)], w=w, h=h, where="end",
-                   footer=(("Muzyka: " if lang == "pl" else "Music: ") + credit) if credit else None)
+                   footer=("Music: " + credit) if credit else None)
         subprocess.run(pre + ["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i",
                               f"color=c=black:s={w}x{h}:r={FPS}:d={END_S}", "-loop", "1", "-t", f"{END_S}", "-i",
                               str(credits), "-f", "lavfi", "-t", f"{END_S}", "-i", "anullsrc=r=48000:cl=stereo",

@@ -59,11 +59,11 @@ def test_basket_keeps_moments_and_exports_clips_with_a_list(tmp_path):
     from minidv_archiver.media import ffprobe
     with zipfile.ZipFile(b["path"]) as zf:
         names = zf.namelist()
-        rows = list(csv.reader(io.StringIO(zf.read("lista.csv").decode("utf-8-sig")), delimiter=";"))
+        rows = list(csv.reader(io.StringIO(zf.read("list.csv").decode("utf-8-sig")), delimiter=";"))
         clip = tmp_path / "c.mp4"
         clip.write_bytes(zf.read(names[0]))
     assert len(names) == 4 and names[2].endswith(".jpg")
-    assert rows[1][0] == names[0] and rows[1][3] == "film" and rows[1][6:8] == ["4.0", "11.0"]   # 1 s each side
+    assert rows[1][0] == names[0] and rows[1][3] == "video" and rows[1][6:8] == ["4.0", "11.0"]   # 1 s each side
     assert rows[1][8] == "Ania" and rows[2][8] == ""                # she's in 6–7 s only
     info = ffprobe(clip)
     v = next(x for x in info["streams"] if x["codec_type"] == "video")

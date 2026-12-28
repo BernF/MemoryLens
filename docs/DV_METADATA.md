@@ -1,8 +1,15 @@
-# Metadata DV i granice scen
+# DV metadata and scene boundaries
 
-`dvgrab -autosplit` analizuje flagę nowego nagrania i nieciągłości timecode większe niż 1 s lub cofające się. Operuje na pełnym, surowym capture po zakończeniu odbioru, więc kolejność `scene001.dv`, `scene002.dv` jest fizyczną kolejnością taśmy i nigdy nie zależy od zegara kamery.
+After capture, `dvgrab -autosplit` looks for the new recording flag, backward
+timecode jumps and gaps longer than one second in the raw stream. Scene numbers
+follow tape order even when the camera clock was wrong.
 
-Recording datetime pierwszej klatki każdej sceny jest wydobywany z DV VAUX przez ograniczony do jednej klatki przebieg `dvgrab -timestamp`. Brak lub uszkodzenie daje `UNKNOWN-DATE`. `ffprobe` dostarcza standard, rozdzielczość, fps, proporcje, format pikseli, audio i początkowy timecode. JSON zapisuje też liczbę klatek i nieciągłości źródła.
+A single-frame `dvgrab -timestamp` pass reads the recording date and time from
+DV VAUX at the start of each scene. Missing or damaged dates become
+`UNKNOWN-DATE`. The JSON includes frame counts, source discontinuities and
+the standard, resolution, frame rate, aspect ratio, pixel format, audio and
+initial timecode reported by `ffprobe`.
 
-Ważne rozróżnienie: błędy `frame dropped` w logu capture oznaczają utratę przy odbiorze; komunikaty offline autosplit są zapisywane jako `source_discontinuities` i mogą oznaczać przerwę/timecode na samej taśmie.
-
+A `frame dropped` entry in the capture log indicates loss during capture.
+Offline splitting also reports `source_discontinuities`, which can reflect
+breaks in the recording or timecode on the tape itself.

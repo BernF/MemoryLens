@@ -1,16 +1,16 @@
-# MiniDV Archiver — znak "Dioda REC" (3b)
+# Recording indicator
 
-Kolory: grafit `#23282F`, cyjan `#00C2CE`.
+The mark uses graphite `#23282F` and cyan `#00C2CE`.
 
-| plik | zastosowanie |
+| Asset | Use |
 |---|---|
-| `favicon.svg` | favicon (nowoczesne przeglądarki, skaluje się bez utraty) |
-| `favicon-32.png` / `favicon-16.png` | fallback dla starszych przeglądarek |
-| `apple-touch-icon.png` (180x180) | ikona na ekranie głównym iOS |
-| `favicon-512.png` | manifest PWA / sklepy, źródło do dalszych rozmiarów |
-| `mark-rec-mono.svg` | wersja jednokolorowa (nadruk, dokumentacja) |
+| `favicon.svg` | Scalable browser icon |
+| `favicon-32.png` and `favicon-16.png` | Older browsers |
+| `apple-touch-icon.png` (180×180) | iOS home screen |
+| `favicon-512.png` | App manifest and source for other sizes |
+| `mark-rec-mono.svg` | Single-color print and documentation |
 
-## Wpięcie w `frontend/index.html`
+## Links in `frontend/index.html`
 
 ```html
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -19,4 +19,4 @@ Kolory: grafit `#23282F`, cyjan `#00C2CE`.
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 ```
 
-Pliki połóż w `frontend/` (nginx serwuje ten katalog jako root).
+Place the linked assets in `frontend/`, the nginx document root.

@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS media (
 );
 CREATE INDEX IF NOT EXISTS media_album ON media(workspace, album);
 CREATE INDEX IF NOT EXISTS media_status ON media(status);
--- films about one person ("Zmontuj film", see memories.py): params = what the
+-- films about one person ("Make a film", see memories.py): params = what the
 -- operator chose, plan = the picked moments (kept so the music can be swapped)
 CREATE TABLE IF NOT EXISTS memories (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS memories (
     error      TEXT
 );
 CREATE INDEX IF NOT EXISTS memories_person ON memories(person_id);
--- "Kosz montażowy": moments picked from search results for editing elsewhere
+-- "Editing basket": moments picked from search results for editing elsewhere
 CREATE TABLE IF NOT EXISTS basket (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     workspace TEXT NOT NULL DEFAULT 'default',
@@ -516,9 +516,9 @@ class JobStore:
         with self._lock, self._immediate():
             row = self._conn.execute("SELECT status FROM builds WHERE key=?", (FACES_KEY,)).fetchone()
             if row and row[0] in ("QUEUED", "RUNNING"):
-                raise RuntimeError("skanowanie twarzy już trwa")
+                raise RuntimeError("A face scan is already running")
             build = {"key": FACES_KEY, "token": "SCAN", "tape_id": "_faces", "mode": "faces",
-                     "title": "Rozpoznawanie twarzy", "status": "QUEUED", "trigger": trigger,
+                     "title": "Face recognition", "status": "QUEUED", "trigger": trigger,
                      "path": "", "size": None, "error": None, "progress": 0.0, "cancel": False,
                      "updated_at": now(), "queued_at": now()}
             self._conn.execute(
@@ -778,9 +778,9 @@ class JobStore:
             a = self._conn.execute("SELECT workspace, name, grp FROM face_persons WHERE id=?", (src,)).fetchone()
             b = self._conn.execute("SELECT workspace, name, grp FROM face_persons WHERE id=?", (dst,)).fetchone()
             if not a or not b:
-                raise FileNotFoundError("nie ma takiej osoby")
+                raise FileNotFoundError("Person not found")
             if a[0] != b[0]:
-                raise ValueError("nie można łączyć osób z różnych workspace")
+                raise ValueError("Cannot merge people across workspaces")
             self._check_membership(src, a[1], source_version)
             self._check_membership(dst, b[1], target_version)
             self._merge_tracks(src, dst)
@@ -943,7 +943,7 @@ class JobStore:
         with self._lock, self._immediate():
             t = self._conn.execute("SELECT person_id, workspace FROM face_tracks WHERE id=?", (track_id,)).fetchone()
             if not t:
-                raise FileNotFoundError("nie ma takiej twarzy")
+                raise FileNotFoundError("Face not found")
             old_anchor = self._anchor(t[0], exclude=track_id)
             if old_anchor:
                 self._feedback("diff", track_id, old_anchor)
@@ -953,9 +953,9 @@ class JobStore:
             else:
                 p = self._conn.execute("SELECT workspace FROM face_persons WHERE id=?", (person_id,)).fetchone()
                 if not p:
-                    raise FileNotFoundError("nie ma takiej osoby")
+                    raise FileNotFoundError("Person not found")
                 if p[0] != t[1]:
-                    raise ValueError("nie można przenieść twarzy do innego workspace")
+                    raise ValueError("Cannot move a face to another workspace")
                 new_anchor = self._anchor(person_id)
                 if new_anchor:
                     self._feedback("same", track_id, new_anchor)
@@ -1048,7 +1048,7 @@ class JobStore:
         with self._lock, self._immediate():
             a, b = self._anchor(person_id), self._anchor(other_id)
             if not a or not b:
-                raise FileNotFoundError("nie ma takiej osoby")
+                raise FileNotFoundError("Person not found")
             self._feedback("diff", a, b)
 
     def face_feedback(self) -> list[tuple[str, int, int]]:

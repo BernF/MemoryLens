@@ -12,11 +12,10 @@ from minidv_archiver.store import JobStore
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 
 
-def test_captions_in_polish_and_english():
-    assert mem.caption("1987-04-25") == "25 kwietnia 1987"
-    assert mem.caption("2004-07") == "lipiec 2004"
+def test_english_captions():
+    assert mem.caption("1987-04-25") == "April 25, 1987"
+    assert mem.caption("2004-07") == "July 2004"
     assert mem.caption("1999") == "1999"
-    assert mem.caption("1987-04-25", "en") == "April 25, 1987"
     assert mem.caption(None) is None and mem.caption("unknown") is None
 
 
@@ -119,7 +118,7 @@ def test_catalogue_track_is_downloaded_once_and_own_files_are_listed(tmp_path):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=2", "-f", "mp3", str(dest)], check=True)
     tid = mem.builtin_catalogue()[0]["id"]
     t, p = mem.ensure_track(cfg, tid, download=download)
-    assert p.exists() and t["credit"].startswith("„Heartwarming” Kevin MacLeod")
+    assert p.exists() and t["credit"].startswith("“Heartwarming” Kevin MacLeod")
     mem.ensure_track(cfg, tid, download=download)
     assert len(calls) == 1
     own = tmp_path / "music" / "own"

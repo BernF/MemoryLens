@@ -1,4 +1,4 @@
-"""Refinement pass ("dokładna analiza") + re-clustering for face recognition.
+"""Refinement pass ("Detailed analysis") + re-clustering for face recognition.
 
 The fast scan (faces.py) looks at one frame per second with SFace and assigns
 each track greedily, in scan order — cheap, but on DV footage SFace barely

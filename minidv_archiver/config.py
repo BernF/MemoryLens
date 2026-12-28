@@ -34,7 +34,7 @@ class Config:
     # ...or this many seconds of nothing-but-blank frames (recording ended, tape still
     # rolling). Real timecoded footage resets it, so gaps shorter than this survive.
     blank_tail_timeout: int = int(os.getenv("MINIDV_BLANK_TAIL_TIMEOUT", "120"))
-    # A manual "Przerwij" that already holds at least this much DV is archived, not dropped.
+    # A manual "Cancel" that already holds at least this much DV is archived, not dropped.
     keep_partial_min_seconds: int = int(os.getenv("MINIDV_KEEP_PARTIAL_MIN_SECONDS", "20"))
     # dvgrab quits by itself when the DV signal drops (blank tape); relaunch it into a
     # new segment up to this many times, then concatenate. Bounded by capture_idle_timeout.
@@ -91,7 +91,7 @@ class Config:
     # camcorders handle it fine. Set MINIDV_ALLOW_FCP=0 for cameras whose AV/C stack
     # is flaky and resets the 1394 bus on FCP (e.g. Sony DCR-PC2E) -> manual PLAY/STOP.
     allow_fcp: bool = os.getenv("MINIDV_ALLOW_FCP", "1") == "1"
-    # Face recognition ("Osoby"). Needs opencv-python-headless + numpy (in the
+    # Face recognition ("People"). Needs opencv-python-headless + numpy (in the
     # Docker image; `pip install .[faces]` on bare metal). The daily scan starts at
     # MINIDV_FACES_SCAN_AT local time (default_recording_tz) and only picks up
     # scenes not scanned yet; empty disables the schedule (manual scans still work).
@@ -110,7 +110,7 @@ class Config:
     faces_score: float = float(os.getenv("MINIDV_FACES_SCORE", "0.8"))   # detector confidence
     # cosine similarity for "same person" (SFace's published threshold is 0.363)
     faces_match: float = float(os.getenv("MINIDV_FACES_MATCH", "0.40"))
-    # Refinement ("dokładna analiza") + re-clustering, ArcFace cosine. Tuned on real
+    # Refinement ("Detailed analysis") + re-clustering, ArcFace cosine. Tuned on real
     # DV footage against the operator's own corrections: only faces at least this
     # frontal (0..1, from the eye/nose landmarks) build groups; groups join while
     # their *average* similarity >= faces_cluster_t; weaker faces (profile/blur) only
@@ -127,7 +127,7 @@ class Config:
     # clustering threshold, offered for a one-click yes / no
     faces_suggest_t: float = float(os.getenv("MINIDV_FACES_SUGGEST", "0.12"))
     faces_suggest_margin: float = float(os.getenv("MINIDV_FACES_SUGGEST_MARGIN", "0.03"))
-    # Photos & videos from cameras/phones ("Zdjęcia i filmy"): comma-separated
+    # Photos & videos from cameras/phones: comma-separated
     # folders as the containers see them, read-only (nothing there is written).
     # Empty = the tab stays empty. Indexed every MINIDV_MEDIA_INTERVAL seconds.
     media_dirs: str = os.getenv("MINIDV_MEDIA_DIRS", "")
@@ -147,7 +147,7 @@ class Config:
     media_video_crf: int = int(os.getenv("MINIDV_VIDEO_CRF", os.getenv("MINIDV_DVD_CRF", "17")))
     media_video_preset: str = os.getenv("MINIDV_VIDEO_PRESET", os.getenv("MINIDV_DVD_PRESET", "slow"))
     media_video_preset_hd: str = os.getenv("MINIDV_VIDEO_PRESET_HD", "medium")
-    # "Szukaj": what's in the pictures (vision.py), indexed by its own service. The
+    # "Search": what's in the pictures (vision.py), indexed by its own service. The
     # api asks it at MINIDV_VISION_URL (empty = answer in-process from the index).
     # The service's CPU is capped by compose (MINIDV_VISION_CPUS); threads = onnx
     # threads per frame. Model files (~1.5 GB) go to <storage>/state/models/vision
