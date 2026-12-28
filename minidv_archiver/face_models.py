@@ -48,13 +48,13 @@ def fetch(dest: Path, log=lambda m: None) -> dict[str, Path]:
     for role, (name, url, digest) in MODELS.items():
         p = dest / name
         if not p.exists() or _sha256(p) != digest:
-            log(f"pobieram model {name}")
+            log(f"Downloading model {name}")
             tmp = p.with_suffix(".part")
             with urllib.request.urlopen(url, timeout=300) as r, tmp.open("wb") as f:
                 shutil.copyfileobj(r, f)
             if _sha256(tmp) != digest:
                 tmp.unlink(missing_ok=True)
-                raise RuntimeError(f"model {name}: niezgodna suma sha256")
+                raise RuntimeError(f"model {name}: SHA-256 checksum mismatch")
             tmp.replace(p)
         out[role] = p
     return out

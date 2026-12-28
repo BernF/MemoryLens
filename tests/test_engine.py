@@ -51,7 +51,7 @@ def test_start_stores_a_valid_timezone_and_rejects_a_bad_one(tmp_path, monkeypat
 
     eng2 = _engine(tmp_path, allow_fcp=False)
     import pytest
-    with pytest.raises(ValueError, match="strefa"):
+    with pytest.raises(ValueError, match="time zone"):
         eng2.start(tape_id="TAPE-TZ-BAD", manual_transport=True, timezone="Not/AZone")
 
 
@@ -572,11 +572,11 @@ def test_start_selection_concatenates_chosen_scenes(tmp_path, monkeypatch):
         eng.start_selection("TAPE-2", ["nope_x"])
         assert False
     except FileNotFoundError as exc:
-        assert "brak scen" in str(exc)
+        assert "Missing scenes" in str(exc)
 
 
 def test_compress_worker_persists_build_progress(tmp_path, monkeypatch):
-    """Zadania should show a live percentage for a slow build (restore/concat/FB),
+    """Jobs should show a live percentage for a slow build (restore/concat/FB),
     not just QUEUED/RUNNING -- the build record's "progress" field is written as
     media.*'s progress callback fires, and must be readable mid-build, not only
     after it finishes."""
@@ -633,7 +633,7 @@ def test_start_selection_archive_zips_scenes_separately(tmp_path, monkeypatch):
         eng.start_selection("TAPE-2", ["nope_x"], archive=True)
         assert False
     except FileNotFoundError as exc:
-        assert "brak scen" in str(exc)
+        assert "Missing scenes" in str(exc)
 
 
 def test_start_playlist_concatenates_scenes_across_tapes(tmp_path, monkeypatch):
@@ -669,12 +669,12 @@ def test_start_playlist_concatenates_scenes_across_tapes(tmp_path, monkeypatch):
         eng.start_playlist([{"tape_id": "TAPE-A", "scene_id": "nope"}])
         assert False
     except FileNotFoundError as exc:
-        assert "nie ma pliku" in str(exc)
+        assert "File not found" in str(exc)
     try:
         eng.start_playlist([])
         assert False
     except FileNotFoundError as exc:
-        assert "pusta lista scen" in str(exc)
+        assert "No scenes selected" in str(exc)
 
 
 def test_start_playlist_restore_and_archive_variants(tmp_path, monkeypatch):
@@ -768,7 +768,7 @@ def test_delete_job_refuses_running_and_completed(tmp_path):
         eng.delete_job("TAPE-2")
         assert False
     except RuntimeError as exc:
-        assert "przerwane" in str(exc)
+        assert "cancelled" in str(exc)
     _make_tape(eng, "TAPE-3", ["0001_a"])
     eng.store.put_job({"tape_id": "TAPE-3", "stage": "process", "status": "COMPLETED",
                        "history": [], "logs": "", "updated_at": "z"})
@@ -776,7 +776,7 @@ def test_delete_job_refuses_running_and_completed(tmp_path):
         eng.delete_job("TAPE-3")
         assert False
     except RuntimeError as exc:
-        assert "Usuń kasetę" in str(exc)
+        assert "Delete tape" in str(exc)
     assert (eng.config.tapes / "TAPE-3").exists()   # untouched — archived data stays
 
 
@@ -799,7 +799,7 @@ def test_delete_tape_refuses_while_in_use(tmp_path):
         eng.delete_tape("TAPE-9")
         assert False
     except RuntimeError as exc:
-        assert "w użyciu" in str(exc)
+        assert "in use" in str(exc)
     assert (eng.config.tapes / "TAPE-9").exists()
 
 
@@ -837,7 +837,7 @@ def test_rename_refuses_existing_name_and_in_use(tmp_path):
         eng.rename_tape("A", "C")
         assert False
     except RuntimeError as exc:
-        assert "w użyciu" in str(exc)
+        assert "in use" in str(exc)
 
 
 def test_set_tape_meta_label_and_date(tmp_path):
@@ -901,7 +901,7 @@ def test_start_delete_scenes_runs_in_background_without_self_deadlock(tmp_path, 
         eng.start_delete_scenes("TAPE-3", [])
         assert False
     except FileNotFoundError as exc:
-        assert "pusta lista scen" in str(exc)
+        assert "No scenes selected" in str(exc)
 
 
 def test_set_derives_scene_index_and_keeps_scene_total(tmp_path):
@@ -967,7 +967,7 @@ def test_missing_camera_fails_and_cleans_working_dir(tmp_path):
     eng.capture_tape = "TAPE-0002"
     eng._capture_job(job, rewind=False, duration=None, manual_transport=True)
     assert job["status"] == "ERROR"
-    assert "reset prądowy" in job["error"]
+    assert "Power cycle" in job["error"]
     assert not (eng.config.working / "TAPE-0002").exists()
     assert eng.capture_tape is None  # slot released
 

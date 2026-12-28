@@ -43,7 +43,7 @@ services:
     expose:
       - "8080"
 
-  # "Szukaj": an image-text model looks through every recording and photo in the
+  # "Search": an image-text model looks through every recording and photo in the
   # background. Its own container so its CPU can be capped hard: it never takes
   # more than MINIDV_VISION_CPUS cores (and runs at idle priority inside them),
   # so the machine stays responsive while it works through the archive.

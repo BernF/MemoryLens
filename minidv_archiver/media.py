@@ -233,10 +233,10 @@ def scene_metadata(tape_id: str, index: int, dt: str | None, dt_source: str,
     from. `tz_name` is the zone the camera's clock was (almost certainly) set to —
     the DV VAUX date has no timezone of its own (see local_to_utc_iso)."""
     valid = dt if (dt and dt[:4].isdigit() and 1990 <= int(dt[:4]) <= max_plausible_year()) else None
-    comment = f"MiniDV {tape_id} · scena {index} · TC {tc_start or '?'}-{tc_end or '?'}"
+    comment = f"MiniDV {tape_id} · scene {index} · TC {tc_start or '?'}-{tc_end or '?'}"
     if dt:
-        comment += f" · nagrano {dt.replace('T', ' ')} ({dt_source})"
-    return {"title": f"{tape_id} · scena {index:02d}", "comment": comment,
+        comment += f" · recorded {dt.replace('T', ' ')} ({dt_source})"
+    return {"title": f"{tape_id} · scene {index:02d}", "comment": comment,
             "creation_time": local_to_utc_iso(valid, tz_name) if valid else None,
             "date": valid[:10] if valid else None}
 
@@ -599,10 +599,10 @@ def _process_capture(capture: Path, tape_id: str, storage: Path, zstd_level: int
                              if r["scene_id"][5:9].isdigit() and 1990 <= int(r["scene_id"][5:9]) <= max_plausible_year()), None)
             run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy",
                  "-movflags", "+faststart"]
-                + _meta_args({"title": f"{tape_id} — cała taśma", "date": first_dt,
+                + _meta_args({"title": f"{tape_id} — full tape", "date": first_dt,
                               "creation_time": local_to_utc_iso(first_valid_dt, recording_tz)
                               if first_valid_dt else None,
-                              "comment": f"MiniDV {tape_id} · {len(results)} scen · sklejony podgląd"})
+                              "comment": f"MiniDV {tape_id} · {len(results)} scenes · combined preview"})
                 + [str(tape_dir / "tape.mp4")], log=log)
             tape["proxy_full"] = {"filename": "tape.mp4", "size": (tape_dir / "tape.mp4").stat().st_size}
         except RuntimeError as exc:

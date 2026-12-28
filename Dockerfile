@@ -11,12 +11,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # service, see compose.yaml) — without a device, libplacebo just fails to init and
 # that one build errors, everything else in this image is unaffected.
 
-# Face recognition ("Osoby"): OpenCV's YuNet detector + SFace embedder for the fast
+# Face recognition ("People"): OpenCV's YuNet detector + SFace embedder for the fast
 # scan, ArcFace (onnxruntime) for the refinement pass, all CPU only. The three ONNX
 # models (~213 MB) are baked in and sha256-checked here, so the server never
 # downloads anything at runtime (faces.ensure_models only fetches if missing).
 RUN pip install --no-cache-dir opencv-python-headless==5.0.0.93 numpy==2.5.4 onnxruntime==1.31.0
-# "Szukaj": the vision service's text side (SigLIP2's tokenizer). The model itself
+# "Search": the vision service's text side (SigLIP2's tokenizer). The model itself
 # (~1.5 GB) is downloaded by that service into the storage on its first start.
 RUN pip install --no-cache-dir tokenizers==0.23.3
 # Photos & videos tab: EXIF dates, thumbnails, HEIC (iPhone) photos

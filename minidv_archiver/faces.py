@@ -1,4 +1,4 @@
-"""Face recognition for the "Osoby" (People) view.
+"""Face recognition for the People view.
 
 Per scene proxy MP4:
   ffmpeg decode -> per second of video, the first frame that isn't blurred
@@ -12,7 +12,7 @@ Per scene proxy MP4:
 Persons never cross workspaces: matching, merging and moving are all scoped by
 the workspace stored on the tape, so two families' footage can't mix.
 
-The scan is one singleton build row (store.FACES_KEY): visible in Zadania with a
+The scan is one singleton build row (store.FACES_KEY): visible in Jobs with a
 progress bar, cancellable, refused while another is QUEUED/RUNNING. Results are
 committed per scene, so a cancel/restart loses at most the scene in flight and
 the next run continues where this one stopped. It pauses while a capture or a
@@ -318,7 +318,7 @@ def _lower_thread_priority() -> None:
             pass
 
 
-STAGES = {1: "szybki skan", 2: "dokładna analiza", 3: "grupowanie"}
+STAGES = {1: "Quick scan", 2: "Detailed analysis", 3: "Grouping"}
 MEDIA_TAPE_ID = "@media"          # media_library.MEDIA_TAPE (not imported at module level: no cycle)
 
 

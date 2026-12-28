@@ -1,21 +1,19 @@
-# MiniDV Archiver
-
-**English** · [Polski](README.pl.md)
+# MemoryLens
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Docker Compose](https://img.shields.io/badge/docker-compose-2496ED)
 ![Linux · FireWire](https://img.shields.io/badge/linux-FireWire%20%2F%20IEEE%201394-lightgrey)
-![UI: English · Polski](https://img.shields.io/badge/UI-English%20%C2%B7%20Polski-orange)
 
-**Rescue your family's MiniDV tapes, without losing a single bit, and then actually find
-things in them.**
+**Find people, places and conversations in your family photos and videos.**
 
-Plug in a camcorder over FireWire and press *Start*. Each tape becomes a verified,
-byte-exact archive split into scenes. You then browse it like the Photos app on a phone:
-a year → month timeline, a People view that recognises faces, and one-click exports for
-sharing or restoring old footage. Everything runs on your own Linux box, with no cloud
-involved.
+MemoryLens indexes your archive locally. Search by face, date, visual content or spoken
+words, play the matching moments, and turn favorites into a film. For an existing library,
+start with the [Mac library guide](docs/mac-library.md) and enable `MEMORYLENS_ARCHIVE_ONLY=true`
+to hide capture controls.
+
+MemoryLens builds on [MiniDV Archiver](https://github.com/tomek10861/MiniDV-Archiver). The full interface also supports FireWire capture,
+lossless DV archiving, scene splitting and restoration.
 
 ![The dashboard: capture panel and status cards](docs/dashboard.png)
 
@@ -40,7 +38,7 @@ involved.
 - ⬇️ **Share**: a ~90 MB Messenger-ready MP4, a single video joined from many tapes, or a ZIP
 - 🔍 **Search what's in the footage**: "a pond", "an old CRT monitor", "Italy" — plus who's in it,
   when and from what; collect the moments in an editing basket and export them as clips
-- 🐳 **One `docker compose up`**: five small services, bilingual web UI (EN / PL)
+- 🐳 **One `docker compose up`**: local services and an English web interface
 
 </td>
 </tr>
@@ -48,10 +46,30 @@ involved.
 
 ---
 
-**Contents:** [What's new](#whats-new-october-2026) · [Features](#features) · [Quick start](#quick-start-docker) ·
+**Contents:** [What's new](#whats-new-december-2026) · [Features](#features) · [Quick start](#quick-start-docker) ·
 [Requirements](#requirements) · [Configuration](#configuration) · [Usage](#usage) ·
 [API](#api) · [FireWire notes](#camera-compatibility--firewire-notes) ·
 [Development](#development)
+
+## What's new (December 2026)
+
+- Use **Spoken words** to find approximate English phrases in videos. Combine a phrase with
+  a person or date, then click a transcript excerpt to play the moment. The optional
+  offline worker uses Whisper Large v3 Turbo with voice activity filtering disabled.
+- In **Search**, combine groups of people. For example, selecting either parent
+  in one group and either grandparent in another finds moments with someone from both.
+  The same filters work in **Make a film**.
+- **Face review** groups suggestions by person. Enable `MINIDV_FACES_PROTECT_NAMED=1`
+  to approve changes to named people. Open a photo or video's details to name one
+  appearance or ignore the remaining unnamed faces in that item.
+- The **Films** section has its own gallery, custom titles and reusable settings. Choose up to
+  15 minutes and adjust photo duration and the time before and after video clips.
+- **Visual search** includes 173 tags, with more coverage of pets, horses, outdoor
+  activities and sports. The analysis status reports video decoding problems.
+- **Large libraries** load search results from the database, retry thumbnail requests
+  and process thumbnail backlogs without repeatedly scanning the source folders.
+- **English is the only supported interface language.** New films use English date
+  captions. Basket exports now include `list.csv` with English headings and tag names.
 
 ## What's new (November 2026)
 
@@ -61,7 +79,7 @@ involved.
 - 🎞️ **Every camera and phone video gets a full-quality MP4** like the MiniDV ones (camcorder MPG / MTS in
   50p, native size), downloadable with **⬇ MP4** next to the untouched original.
 - 🧺 **Editing basket**: keep the moments you'll cut a film from; export them as one ZIP of clips
-  (original quality and frame rate) with a `lista.csv` saying where each came from.
+  (original quality and frame rate) with a `list.csv` saying where each came from.
 
 ## What's new (October 2026)
 
@@ -194,14 +212,14 @@ involved.
 ### 🔍 Search what's in the footage
 
 - **Describe it, or pick it.** *"a pond"*, *"an old CRT monitor and cables"*, *"children sledging"*, *"Italy"*,
-  in English or Polish. Or choose from 173 tags grouped by subject, including family events,
+  in English. Or choose from 173 tags grouped by subject, including family events,
   pets, sports, equestrian activities, travel and seasons — a click means *must have*, another *must not have*.
 - **Narrow it down**: MiniDV / VHS-DVD / videos / photos, a period, people who must all be there, people who
   mustn't.
 - **Results are moments**, not just files: *▶ 0:42–1:10* plays from there; ＋ puts it in the basket.
 - **The editing basket** keeps what you picked (per workspace). *Export ZIP* cuts every moment a second wider
   on each side at its source's own size and frame rate, adds photos as the originals, and writes a
-  `lista.csv` (file, date, source, from/to, people, tags) for your editor.
+  `list.csv` (file, date, source, from/to, people, tags) for your editor.
 - **How it works.** SigLIP2 (ViT-B/16, multilingual, ONNX, ~1.5 GB, downloaded once and checksum-checked)
   runs in the `vision` service on the CPU. Every 2 s of video it looks at a frame, but only analyses it
   when the picture changed; black, blown-out and flat frames are skipped. Vectors and tags live in
@@ -251,7 +269,7 @@ involved.
 - **Point it at a read-only folder or NAS share** (`MINIDV_MEDIA_DIRS`), and a *Photos & videos* tab shows it as albums (one per folder).
 - **Dates** come from the EXIF date, or the video's own recording time (phone UTC is converted to local), or the file name (`IMG_20190704_123456`, `VID-20190704-WA0001`, Pixel names). The copy date is never used.
   - Files with no date at all get one from trustworthy file times or from the numbered photos next to them, marked as approximate; *📅 Album date* fills in the rest of an album.
-  - **Scans and tape transfers** (a scanner in the EXIF, `Skanuj0001.jpg`, folders like *skany*, *VHS*, *negatives*) are dated from their name or folder, e.g. `Wedding 25.04.1987/`. Their own date is only when they were scanned, so without a date in the name they stay undated and say so. Dates before 1990 in names and folders count.
+  - **Scans and tape transfers** (a scanner in the EXIF, `Scan0001.jpg`, folders like *scans*, *VHS*, *negatives*) are dated from their name or folder, e.g. `Wedding 25.04.1987/`. Their own date is only when they were scanned, so without a date in the name they stay undated and say so. Dates before 1990 in names and folders count.
 - **DVDs** (a `VIDEO_TS` folder, or the VOBs copied as they are) show up as one film per title, dated from the folder name. The browser copy is **50p**: each field of the interlaced VHS picture becomes a frame, nothing invented. Native 720×576 with its 4:3 shape, x264 CRF 17. Disc menus aren't indexed.
 - **Long videos are split into scenes** (45 s – 5 min, cut where the picture changes) so they open at once; the whole original stays downloadable.
 - **Screenshots, icons and program folders stay out.**
@@ -319,8 +337,8 @@ For a private photo and video library on a Mac, follow the
 [Mac setup guide](docs/mac-library.md) instead of the FireWire setup below.
 
 ```bash
-git clone https://github.com/tomek10861/MiniDV-Archiver
-cd MiniDV-Archiver
+git clone https://github.com/BernF/MemoryLens.git
+cd MemoryLens
 cp .env.example .env          # optional; e.g. MINIDV_ALLOW_FCP=0 for a Sony DCR-PC2E
 sudo mkdir -p /srv/minidv
 docker compose up -d --build
@@ -516,11 +534,11 @@ joins scenes from several tapes, in order ·
 `/api/tapes/{id}/scene-dates` `{dates: {scene_id: "YYYY-MM-DD" | "unknown" | ""}}` ·
 `/api/media/rescan` · `/api/media/{id}/date` `{date, whole?}` · `/api/media/album/date` `{album, date}` ·
 `/api/media/{id}/reencode` (a video's MP4 copy again with the current settings; parts and face times are kept) · `/api/media/reencode-all` ·
-`/api/persons/{id}/memories` `{length: short|medium|long|5min|10min|15min, sources?, date_from?, date_to?, music?: <track id> | "auto:<mood>" | null, lang?}` ·
+`/api/persons/{id}/memories` `{length: short|medium|long|5min|10min|15min, sources?, date_from?, date_to?, music?: <track id> | "auto:<mood>" | null}` ·
 `/api/memories/{id}/music` `{music}` (same moments, other music) ·
-`/api/vision/search` `{q?, tags?, not_tags?, kinds?: [dv|dvd|video|photo], date_from?, date_to?, with?: [person ids], without?, sort?: score|date}` ·
+`/api/vision/search` `{q?, speech?, people_groups?, people_mode?, tags?, not_tags?, kinds?: [dv|dvd|video|photo], date_from?, date_to?, with?: [person ids], without?, sort?: score|date}` ·
 `/api/vision/pause` `{paused}` · `/api/basket` `{items: [{tape_id, scene_id, start, end}]}` ·
-`/api/basket/remove` `{ids: […] | "all"}` · `/api/basket/export` (a ZIP of clips + `lista.csv`).
+`/api/basket/remove` `{ids: […] | "all"}` · `/api/basket/export` (a ZIP of clips + `list.csv`).
 
 **`DELETE`**
 `/api/tapes/{id}` · `/api/memories/{id}` · `/api/jobs/{tape_id}` (clears a finished or errored job row; refuses
@@ -571,7 +589,7 @@ cleanly without them. After a code change, rebuild the image with
 `docker compose up -d --build`.
 
 The front end is plain JavaScript with no build step: `frontend/index.html`,
-`frontend/app.js` and `frontend/i18n.js` (English/Polish), styled with vendored
+`frontend/app.js` and `frontend/i18n.js`, styled with vendored
 TailAdmin CSS. After editing markup or classes, rebuild the CSS:
 
 ```bash

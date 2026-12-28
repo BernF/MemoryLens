@@ -1,4 +1,4 @@
-"""What's in the pictures ("Szukaj"): an image-text model looks at every
+"""What's in the pictures: an image-text model looks at every
 recording and photo, so the archive can be searched by what's in it — "a pond",
 "an old CRT monitor", "Italy" — together with who's in it, when and where from.
 
@@ -77,7 +77,7 @@ def fetch_models(dest: Path, log=lambda m: None, download=None) -> dict[str, Pat
         p = dest / name
         ok = p.with_suffix(p.suffix + ".ok")
         if not (p.exists() and ok.exists() and ok.read_text() == digest):
-            log(f"pobieram model {name}")
+            log(f"Downloading model {name}")
             tmp = p.with_suffix(p.suffix + ".part")
             if download:
                 download(_HF + rel, tmp)
@@ -86,7 +86,7 @@ def fetch_models(dest: Path, log=lambda m: None, download=None) -> dict[str, Pat
                     shutil.copyfileobj(r, f, 1 << 20)
             if _sha256(tmp) != digest:
                 tmp.unlink(missing_ok=True)
-                raise RuntimeError(f"model {name}: niezgodna suma sha256")
+                raise RuntimeError(f"model {name}: SHA-256 checksum mismatch")
             tmp.replace(p)
             ok.write_text(digest)
         out[name] = p
@@ -540,7 +540,7 @@ class VisionService:
     # indexing
     def _report(self, stage: str, i: int, total: int, detail: str = "", status: str = "RUNNING", *, failures=0, rate=None) -> None:
         b = self.store.get_build(VISION_KEY) or {}
-        b.update(key=VISION_KEY, tape_id="_vision", token="INDEX", mode="vision", title="Analiza obrazu (Szukaj)",
+        b.update(key=VISION_KEY, tape_id="_vision", token="INDEX", mode="vision", title="Visual analysis (Search)",
                  status=status, stage=stage, progress=round(i / total, 4) if total else 0, done=i, total=total,
                  detail=detail[:120], path="", sources=[], failures=failures, rate=rate,
                  eta_s=round((total - i) / rate) if rate else None, **self.db.counts())
@@ -569,12 +569,12 @@ class VisionService:
         if not force and self.db.meta("distilled") == mark:
             return 0
         n_scenes = self.db.counts()["scenes"]
-        self._report("distill", 0, n_scenes, "etap 2: wczytuję wektory klatek")
+        self._report("distill", 0, n_scenes, "Stage 2 · Loading frame vectors")
         keys, ts, m = self.db.matrix()
         if not len(keys):
             self.db.set_meta("distilled", mark)
             return 0
-        self._report("distill", 0, n_scenes, "etap 2: porównuję klatki z tagami i rywalami")
+        self._report("distill", 0, n_scenes, "Stage 2 · Comparing frames with competing tags")
         col = {p: i for i, p in enumerate(texts)}
         # Bound the temporary frame x prompt scores. Keep global scene/event support.
         T = np.empty((len(m), len(TAGS)), np.float32)
@@ -610,8 +610,8 @@ class VisionService:
                                                floor, c.vision_step)
                 start = i
                 if len(tags) % 2000 == 0:
-                    self._report("distill", len(tags), n_scenes, "etap 2: ustalam tagi scen")
-        self._report("distill", len(tags), n_scenes, "etap 2: zapisuję tagi")
+                    self._report("distill", len(tags), n_scenes, "Stage 2 · Assigning scene tags")
+        self._report("distill", len(tags), n_scenes, "Stage 2 · Saving tags")
         self.db.replace_all_tags(tags)
         self.db.set_meta("distilled", mark)
         return len(tags)
@@ -719,7 +719,7 @@ class VisionService:
                 visible = scene in media if tape == MEDIA_TAPE else (tape, scene) in scenes
                 if visible:
                     counts[tag] = counts.get(tag, 0) + 1
-        return [{"id": t["id"], "pl": t["pl"], "en": t["en"], "cat": t["cat"], "count": counts.get(t["id"], 0)}
+        return [{"id": t["id"], "en": t["en"], "cat": t["cat"], "count": counts.get(t["id"], 0)}
                 for t in TAGS]
 
     def status(self) -> dict:
@@ -727,7 +727,7 @@ class VisionService:
         return {"automatic": self.worker and self.config.vision_auto, "model": MODEL_TAG, **self.db.counts(),
                 "decode_warnings": self.db.warning_count(), "paused": self.paused(),
                 "progress": {k: b.get(k) for k in ("status", "stage", "done", "total", "detail", "updated_at", "failures", "rate", "eta_s")},
-                "categories": {k: {"pl": v[0], "en": v[1]} for k, v in CATEGORIES.items()}}
+                "categories": {k: {"en": v} for k, v in CATEGORIES.items()}}
 
     def search(self, p: dict) -> dict:
         """p: {workspace, q?, tags?, not_tags?, kinds?, date_from?, date_to?,

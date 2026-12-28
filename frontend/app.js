@@ -50,27 +50,27 @@ function processingProgress(j) {
   return ` · ${j.scene_index}/${j.scene_total} (${pct}%)${eta}`;
 }
 const TERMINAL = new Set(['COMPLETED', 'ERROR', 'CANCELLED']);
-const stPL = s => (s ? L('state.' + s) : '—');
+const statusLabel = s => (s ? L('state.' + s) : '—');
 const durTxt = (frames, std) => {
   const t = Math.round(frames / (std === 'NTSC' ? 30000 / 1001 : 25));
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 const badYear = d => d && !/^(19[89]\d|20[0-2]\d)-/.test(d);
-const PL_MON = window.MON_SHORT;
+const SHORT_MONTHS = window.MON_SHORT;
 function fmtTapeDates(t) {                       // iPhone-Photos style date / range
   const sane = d => /^(19[89]\d|20[0-2]\d)-\d\d-\d\d$/.test(d);
   if (sane(t.recording_date || '')) {
     const [y, m, d] = t.recording_date.split('-').map(Number);
-    return `${d} ${PL_MON[m - 1]} ${y}`;
+    return `${d} ${SHORT_MONTHS[m - 1]} ${y}`;
   }
   const ds = (t.scenes || []).map(s => (s.scene_id || '').slice(5, 15)).filter(sane).sort();
   if (!ds.length) return '';
   const [ay, am, ad] = ds[0].split('-').map(Number);
   const [by, bm, bd] = ds[ds.length - 1].split('-').map(Number);
-  if (ds[0] === ds[ds.length - 1]) return `${ad} ${PL_MON[am - 1]} ${ay}`;
+  if (ds[0] === ds[ds.length - 1]) return `${ad} ${SHORT_MONTHS[am - 1]} ${ay}`;
   if (ay !== by) return `${ay} – ${by}`;
-  if (am !== bm) return `${ad} ${PL_MON[am - 1]} – ${bd} ${PL_MON[bm - 1]} ${ay}`;
-  return `${ad}–${bd} ${PL_MON[am - 1]} ${ay}`;
+  if (am !== bm) return `${ad} ${SHORT_MONTHS[am - 1]} – ${bd} ${SHORT_MONTHS[bm - 1]} ${ay}`;
+  return `${ad}–${bd} ${SHORT_MONTHS[am - 1]} ${ay}`;
 }
 async function api(path, opt) {
   const r = await fetch(path, opt); const j = await r.json();
@@ -150,7 +150,7 @@ function renderTapeGrid(list) {
   }
 }
 
-// ===== list / grid toggle + "iPhone Photos" tap-to-view modal, shared by Kasety and Timeline =====
+// ===== list / grid toggle + "iPhone Photos" tap-to-view modal, shared by Tapes and Timeline =====
 let sceneView = localStorage.getItem('sceneView') === 'grid' ? 'grid' : 'list';
 function setSceneView(v) {
   sceneView = v;
@@ -446,7 +446,6 @@ function restoreVideos(snap) {
   });
 }
 
-const PL_MON2 = window.MON_GEN;
 let detailSig = '';
 function renderTapeDetail(t, force) {
   const id = t.tape_id, e = encodeURIComponent(id), full = t.proxy_full;
@@ -459,7 +458,7 @@ function renderTapeDetail(t, force) {
   $('#tapeDetail').dataset.tape = id;
   const snap = snapshotVideos();
   $('#tapeDetail').innerHTML = `
-    ${ft ? `<button id="backToTl" class="mb-2 inline-flex items-center gap-1 text-theme-xs text-gray-500 hover:text-brand-500 dark:text-gray-400">${L('fromTimeline', { month: (window.MON_GEN || [])[ft.month - 1], year: ft.year })}</button>` : ''}
+    ${ft ? `<button id="backToTl" class="mb-2 inline-flex items-center gap-1 text-theme-xs text-gray-500 hover:text-brand-500 dark:text-gray-400">${L('fromTimeline', { month: window.MON_LONG[ft.month - 1], year: ft.year })}</button>` : ''}
     <div class="flex flex-wrap items-center gap-3">
       <h3 class="text-lg font-semibold text-brand-500">${id}</h3>
       ${t.label ? `<span class="rounded bg-gray-100 px-2 py-0.5 text-theme-xs text-gray-700 dark:bg-gray-800 dark:text-gray-200">🏷️ ${t.label}</span>` : ''}
@@ -627,7 +626,7 @@ async function deleteSelectedScenes(btn) {
   const n = selected.size;
   if (!confirm(L('confirm.deleteScenes', { n, tape: openTapeId }))) return;
   if (!confirm(L('confirm.irreversible'))) return;
-  // runs as a background build (Zadania) — deleting scenes rebuilds the whole-tape
+  // runs as a background build (Jobs) — deleting scenes rebuilds the whole-tape
   // proxy, which for a long tape is too slow to do inline in the HTTP request
   const label = btn.textContent;
   await pollBuild(`/api/tapes/${encodeURIComponent(openTapeId)}/scenes/delete`,
@@ -696,15 +695,13 @@ $('#tapeDetail').addEventListener('click', e => {
 const currentTape = () => (window.__tapes || []).find(x => x.tape_id === openTapeId) || { tape_id: openTapeId };
 
 // ============ timeline: years -> months -> scenes (iPhone-Photos style) ============
-const PL_MON_FULL = window.MON_LONG;
+const MONTH_NAMES = window.MON_LONG;
 const tlThumb = t => t && t.media_id
   ? `<img loading="lazy" class="h-full w-full object-cover" src="${mediaThumb(t.media_id)}" alt="">`
   : t && t.scene_id
   ? `<img loading="lazy" class="h-full w-full object-cover" src="/api/tapes/${encodeURIComponent(t.tape_id)}/files/thumbnails/${encodeURIComponent(t.scene_id)}.jpg" alt="">`
   : '<div class="grid h-full w-full place-items-center bg-gray-100 text-gray-300 dark:bg-white/[0.04]">—</div>';
-const nScen = n => window.i18n.lang === 'pl'
-  ? `${n} ${n === 1 ? 'scena' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'sceny' : 'scen')}`
-  : `${n} ${n === 1 ? 'scene' : 'scenes'}`;
+const nScen = n => `${n} ${n === 1 ? 'scene' : 'scenes'}`;
 let tl = { level: 'years', year: null, month: null, data: null, loading: false };
 let tlScenes = [];                    // cached scene list for the currently shown month, time-sorted
 // "tapeId|sceneId" -> {tape_id, scene_id, date, time}; a Map (not just a Set of keys) so a build can span
@@ -781,12 +778,12 @@ async function renderTimeline() {
     view.className = 'grid grid-cols-2 gap-4 p-5 sm:grid-cols-3 lg:grid-cols-4';
     view.innerHTML = y.months.map(m => `<button data-go="#timeline/${tl.year}/${m.month}" class="${TLTILE}">
       <div class="aspect-square overflow-hidden rounded-xl bg-black">${tlThumb(m.thumb)}</div>
-      <div class="mt-2 px-0.5"><div class="font-semibold text-gray-800 group-hover:text-brand-500 dark:text-white/90">${PL_MON_FULL[m.month - 1]}</div>
+      <div class="mt-2 px-0.5"><div class="font-semibold text-gray-800 group-hover:text-brand-500 dark:text-white/90">${MONTH_NAMES[m.month - 1]}</div>
       <div class="text-theme-xs text-gray-500 dark:text-gray-400">${nScen(m.count)}</div></div>
     </button>`).join('') || `<p class="col-span-full text-theme-sm text-gray-400">${L('tl.noScenes')}</p>`;
     return;
   }
-  // scenes: same scene-card list as a tape's detail view (Kasety), just spanning a month
+  // scenes: same scene-card list as a tape's detail view (Tapes), just spanning a month
   // across tapes — reuses sceneCard() as-is for the thumbnail/preview/FB/repair/download row.
   view.className = 'p-5';
   view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('loading')}</p>`;
@@ -900,7 +897,7 @@ $('#tlView').addEventListener('click', e => {
   if (e.target.id === 'tlBuild') { buildTlPlaylist(e.target); return; }
   if (e.target.id === 'tlBuildRepair') { buildTlPlaylist(e.target, { restore: true }); return; }
   if (e.target.id === 'tlArchive') { buildTlPlaylist(e.target, { archive: true }); return; }
-  // same interaction as a tape's own scene list (Kasety): inline preview toggle, FB, repair
+  // same interaction as a tape's own scene list (Tapes): inline preview toggle, FB, repair
   const rp = e.target.closest('.repair'); if (rp) { repairCompress(rp); return; }
   const fb = e.target.closest('.fb'); if (fb) { fbCompress(fb); return; }
   const p = e.target.closest('.preview');
@@ -966,7 +963,7 @@ async function deleteDuplicateMembers(drop, confirmMsg) {
   if (!confirm(L('confirm.irreversible'))) return;
   const byTape = {};
   drop.forEach(m => (byTape[m.tape_id] = byTape[m.tape_id] || []).push(m.scene_id));
-  // Each tape's deletion runs as its own background build (Zadania) -- deleting
+  // Each tape's deletion runs as its own background build (Jobs) -- deleting
   // scenes rebuilds the whole-tape proxy, which for a long tape (hundreds of
   // scenes) is far too slow to do inline for every tape in one blocking loop, and
   // used to silently stop partway through leaving some tapes untouched. Here we
@@ -1093,9 +1090,7 @@ const avatar = (id, cls) => id
   ? `<face-thumbnail style="display:contents"><img data-face-src="${faceThumb(id)}" alt="" class="${cls} rounded-full bg-gray-100 object-cover dark:bg-gray-800"></face-thumbnail>`
   : `<div class="${cls} grid place-items-center rounded-full bg-gray-100 text-gray-300 dark:bg-gray-800">?</div>`;
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const nRec = n => archiveOnly ? L(n === 1 ? 'archive.one' : 'archive.many', { n }) : window.i18n.lang === 'pl'
-  ? `${n} ${n === 1 ? 'nagranie' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'nagrania' : 'nagrań')}`
-  : `${n} ${n === 1 ? 'recording' : 'recordings'}`;
+const nRec = n => archiveOnly ? L(n === 1 ? 'archive.one' : 'archive.many', { n }) : `${n} ${n === 1 ? 'recording' : 'recordings'}`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const postJSON = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 
@@ -1218,7 +1213,7 @@ function reviewGroups(suggestions) {
     groups.get(t.id).faces += p.tracks;
   }
   return `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">${[...groups.values()]
-    .sort((a, b) => a.name.localeCompare(b.name, window.i18n.lang))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'))
     .map(t => `<button data-go="#osoby/review/${t.id}" class="review-link flex items-center gap-3 rounded-xl border border-gray-200 p-3 text-left hover:border-brand-500 dark:border-gray-800">
       ${avatar(t.cover, 'h-14 w-14 shrink-0')}
       <span class="min-w-0 flex-1"><b class="block truncate text-theme-sm dark:text-gray-200">${esc(t.name)}</b>
@@ -1309,7 +1304,7 @@ async function openPerson(id, review = false) {
     view.innerHTML = `<p>${L('people.reviewEmpty')}</p>`;
     return;
   }
-  // full scene records for the modal player (same source as Kasety / timeline)
+  // full scene records for the modal player (same source as Tapes / timeline)
   const tapeIds = [...new Set(p.scenes.filter(s => !s.media).map(s => s.tape_id))];
   await Promise.all(tapeIds.filter(t => !scenesCache[t]).map(async t => {
     try { scenesCache[t] = await api(`/api/tapes/${encodeURIComponent(t)}/scenes`); } catch (_) { scenesCache[t] = []; }
@@ -1411,7 +1406,7 @@ function renderPerson() {
   else { films.box = $('#personFilms'); renderFilms(); }
 }
 
-// ---- films about a person ("Zmontuj film", like the iPhone's Memories) ----
+// ---- films about a person ("Make a film", like the iPhone's Memories) ----
 // The server picks the moments (best faces, spread over the years), cuts them to
 // the music's beat, adds dates, a title and the music's credits; each new film
 // is a different pick. Here: the options, the music picker, the list of films.
@@ -1675,7 +1670,7 @@ onFilmEvent('click', e => {
     personAction(async () => {
       try {
         await postJSON(`/api/persons/${pid}/memories`, { ...filmFilters(),
-          title: films.title.trim(), music: films.pick || null, lang: films.lang });
+          title: films.title.trim(), music: films.pick || null });
       } finally { t.disabled = false; }
       if (films.box !== ownerBox || !t.isConnected) return;
       films.open = false; if (filmAudio) filmAudio.pause(); await loadFilms(); refresh();
@@ -1702,7 +1697,7 @@ onFilmEvent('click', e => {
 // bubble with every face of its slot; clicking a year (or a month) zooms into it.
 const DAY = 864e5;
 const faceAt = t => t.date ? Date.parse(`${t.date}T${t.time || '12:00:00'}Z`) : null;
-const fmtDay = iso => { const [y, m, d] = iso.split('-').map(Number); return `${d} ${PL_MON[m - 1]} ${y}`; };
+const fmtDay = iso => { const [y, m, d] = iso.split('-').map(Number); return `${d} ${SHORT_MONTHS[m - 1]} ${y}`; };
 function personTlTicks(a, b) {
   const span = b - a, out = [], y0 = new Date(a).getUTCFullYear(), y1 = new Date(b).getUTCFullYear();
   if (span > 2.5 * 365 * DAY) {
@@ -1716,7 +1711,7 @@ function personTlTicks(a, b) {
     for (let y = y0; y <= y1; y++) for (let m = 0; m < 12; m++) {
       const t = Date.UTC(y, m, 1);
       if (t >= a && t <= b && m % step === 0)
-        out.push({ t, label: m === 0 || step === 3 && m < 3 ? `${PL_MON[m]} ${y}` : PL_MON[m], zoom: [t, Date.UTC(y, m + 1, 1)] });
+        out.push({ t, label: m === 0 || step === 3 && m < 3 ? `${SHORT_MONTHS[m]} ${y}` : SHORT_MONTHS[m], zoom: [t, Date.UTC(y, m + 1, 1)] });
     }
   } else {
     const step = Math.max(1, Math.ceil(span / DAY / 10));
@@ -2011,11 +2006,9 @@ $('#peopleView').addEventListener('click', e => {
 
 // ============ photos & videos: albums = source folders ============
 let mediaState = { albums: null, status: null, album: null, items: [], sig: '' };
-const plural = (n, one, few, many) => `${n} ${n === 1 ? one
-  : window.i18n.lang !== 'pl' || (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? few : many}`;
 const mediaCount = (p, v) => [
-  p ? (window.i18n.lang === 'pl' ? plural(p, 'zdjęcie', 'zdjęcia', 'zdjęć') : plural(p, 'photo', 'photos')) : '',
-  v ? (window.i18n.lang === 'pl' ? plural(v, 'film', 'filmy', 'filmów') : plural(v, 'video', 'videos')) : '',
+  p ? `${p} ${p === 1 ? 'photo' : 'photos'}` : '',
+  v ? `${v} ${v === 1 ? 'video' : 'videos'}` : '',
 ].filter(Boolean).join(' · ') || '0';
 function renderMediaBar() {
   const st = mediaState.status; if (!st) return;
@@ -2141,7 +2134,7 @@ function renderJobs(list, queue, builds) {
       <div class="flex flex-wrap items-center gap-2">
         <span class="${BADGE} ${cls}">${txt}</span>
         <strong class="text-gray-800 dark:text-white/90">${j.tape_id}</strong>
-        <span class="font-mono text-theme-xs text-gray-600 dark:text-gray-300">${stPL(j.status)}${sceneInfo}${j.captured_bytes ? ` · ${dvDuration(j.captured_bytes)} · ${mb(j.captured_bytes)}` : ''}${j.dropped_frames ? ' · ' + L('job.drop', { n: j.dropped_frames }) : ''}</span>
+        <span class="font-mono text-theme-xs text-gray-600 dark:text-gray-300">${statusLabel(j.status)}${sceneInfo}${j.captured_bytes ? ` · ${dvDuration(j.captured_bytes)} · ${mb(j.captured_bytes)}` : ''}${j.dropped_frames ? ' · ' + L('job.drop', { n: j.dropped_frames }) : ''}</span>
         <span class="ml-auto font-mono text-[11px] text-gray-400" title="${L('job.created')}">${fmtDT(j.created_at)}</span>
         <span class="font-mono text-[11px] text-gray-400">${fmtTime(j.updated_at)}</span>
         ${run ? `<button class="jstop ${BTN}" data-tape="${j.tape_id}">${L('job.stop')}</button>` : ''}
@@ -2201,7 +2194,7 @@ $('#jobs').addEventListener('click', async e => {
   }
   const c = e.target.closest('.jclear');
   if (c) {
-    if (!confirm(L('job.confirmClear', { tape: c.dataset.tape, status: stPL(c.dataset.status) }))) return;
+    if (!confirm(L('job.confirmClear', { tape: c.dataset.tape, status: statusLabel(c.dataset.status) }))) return;
     try {
       await api(`/api/jobs/${encodeURIComponent(c.dataset.tape)}`, { method: 'DELETE' });
       refresh();
@@ -2222,7 +2215,7 @@ function renderLogs(s) {
   const jobs = s.jobs || [];
   const opts = [];
   if (s.capture) opts.push(['__capture__', L('log.opt.capture', { tape: s.capture.tape_id })]);
-  jobs.forEach(j => opts.push([j.tape_id, `${j.tape_id} — ${stPL(j.status)}`]));
+  jobs.forEach(j => opts.push([j.tape_id, `${j.tape_id} — ${statusLabel(j.status)}`]));
   const sig = JSON.stringify(opts.map(o => o[0]));
   const pick = $('#logPick');
   if (sig !== logPickSig) {
@@ -2364,9 +2357,9 @@ async function refresh() {
     if (!avc) { m.checked = true; m.disabled = true; } else m.disabled = false;
 
     const cap = s.capture;
-    $('#capState').textContent = cap ? stPL(cap.status) : L('state.IDLE');
+    $('#capState').textContent = cap ? statusLabel(cap.status) : L('state.IDLE');
     $('#capLog').textContent = cap ? (cap.logs || '—')
-      : (s.processing ? L('capture.background', { tape: s.processing.tape_id, status: stPL(s.processing.status) }) + processingProgress(s.processing) : L('capture.idle'));
+      : (s.processing ? L('capture.background', { tape: s.processing.tape_id, status: statusLabel(s.processing.status) }) + processingProgress(s.processing) : L('capture.idle'));
     $('#start').disabled = !!cap;
 
     const capProgress = $('#capProgress'), hasProgress = !!(cap && cap.captured_bytes);
@@ -2471,7 +2464,7 @@ function renderSubbar() {
       <span class="text-gray-300 dark:text-gray-600">/</span>`
       + (r.month
         ? `<button data-go="#timeline/${r.year}" class="text-gray-600 hover:text-brand-500 dark:text-gray-300">${r.year}</button>
-           <span class="text-gray-300 dark:text-gray-600">/</span><span class="text-gray-700 dark:text-gray-200">${PL_MON_FULL[r.month - 1]}</span>`
+           <span class="text-gray-300 dark:text-gray-600">/</span><span class="text-gray-700 dark:text-gray-200">${MONTH_NAMES[r.month - 1]}</span>`
         : `<span class="text-gray-700 dark:text-gray-200">${r.year}</span>`);
   }
   bar.innerHTML = html;
@@ -2527,10 +2520,9 @@ $('#subbar').addEventListener('click', e => {
 });
 addEventListener('hashchange', applyRoute);
 
-const _lp = $('#langPick'); if (_lp) { _lp.value = window.i18n.lang; _lp.addEventListener('change', () => window.i18n.setLang(_lp.value)); }
 
 
-// ============ Szukaj: what's in the pictures (vision service) + the editing basket ============
+// ============ Search: what's in the pictures (vision service) + the editing basket ============
 // The vision service indexes every scene / photo / video in the background; here
 // you ask it (free text and/or tags, kind, dates, who must / mustn't be there) and
 // collect the moments you want into the basket, exported as a ZIP of clips + a list.
@@ -2615,7 +2607,7 @@ function tagChip(t) {
   const on = srch.inc.has(t.id), off = srch.exc.has(t.id);
   const cls = on ? 'border-brand-500 bg-brand-500 text-white' : off ? 'border-error-500 bg-error-50 text-error-600 line-through dark:bg-error-500/10'
     : 'border-gray-300 bg-white text-gray-700 hover:border-brand-500 dark:border-gray-600 dark:bg-white/[0.04] dark:text-gray-200';
-  return `<button type="button" data-tag="${t.id}" title="${L('search.tagHint')}" class="rounded-full border px-2.5 py-0.5 text-theme-xs ${cls}">${esc(t[window.i18n.lang === 'pl' ? 'pl' : 'en'])}${t.count ? ` <span class="opacity-60">${t.count}</span>` : ''}</button>`;
+  return `<button type="button" data-tag="${t.id}" title="${L('search.tagHint')}" class="rounded-full border px-2.5 py-0.5 text-theme-xs ${cls}">${esc(t.en)}${t.count ? ` <span class="opacity-60">${t.count}</span>` : ''}</button>`;
 }
 function personChips(set, attr) {
   return [...set].map(id => { const p = (srch.people || []).find(x => x.id === id);
@@ -2711,7 +2703,6 @@ async function openFilmEditor(source = null) {
   const p = source?.params || {};
   films.groups = source ? filmGroups(source).map(g => [...g]) : films.pid ? [[films.pid]] : [];
   films.title = p.custom_title || '';
-  films.lang = p.lang || window.i18n.lang;
   films.mode = p.people_mode || 'moment';
   films.opts = {
     length: p.length || 'medium',
@@ -2745,7 +2736,6 @@ function renderSearchPeople() {
       ${srch.peopleError ? `<p class="text-theme-xs text-error-500">${esc(srch.peopleError)}</p>` : ''}`;
 }
 function renderSearchTags() {
-  const lang = window.i18n.lang === 'pl' ? 'pl' : 'en';
   const tags = srch.tags || [];
   const byCat = {};
   tags.filter(t => srch.allTags || t.count || srch.inc.has(t.id) || srch.exc.has(t.id)).forEach(t => (byCat[t.cat] = byCat[t.cat] || []).push(t));
@@ -2754,7 +2744,7 @@ function renderSearchTags() {
         <label class="inline-flex items-center gap-1 text-gray-500"><input type="checkbox" id="searchAllTags" ${srch.allTags ? 'checked' : ''}> ${L('search.allTags')}</label>
         ${srch.inc.size || srch.exc.size ? `<button type="button" id="searchTagsClear" class="${LINK}">${L('search.clearTags')}</button>` : ''}</div>
       ${srch.tagsError ? `<p class="text-theme-xs text-error-500">${esc(srch.tagsError)}</p>` : !tags.length ? `<p class="text-theme-xs text-gray-400">${srch.tags ? L('search.noTags') : L('loading')}</p>` : ''}
-      ${Object.keys(srch.cats).filter(c => byCat[c]).map(c => `<div class="mt-2"><div class="mb-1 text-theme-xs text-gray-400">${esc(srch.cats[c][lang])}</div><div class="flex flex-wrap gap-1.5">${byCat[c].map(tagChip).join('')}</div></div>`).join('')}
+      ${Object.keys(srch.cats).filter(c => byCat[c]).map(c => `<div class="mt-2"><div class="mb-1 text-theme-xs text-gray-400">${esc(srch.cats[c].en)}</div><div class="flex flex-wrap gap-1.5">${byCat[c].map(tagChip).join('')}</div></div>`).join('')}
     `;
 }
 function showSpeechStatus() {
@@ -2850,7 +2840,7 @@ function renderResults() {
             ? `<button data-res-play="${i}" data-at="0" class="${BTN}">${L('people.showPhoto')}</button><button data-res-add="${i}:0" class="${BTN}" title="${L('search.toBasket')}">＋</button>`
             : r.moments.map(([a, b], j) => `<span class="inline-flex"><button data-res-play="${i}" data-at="${a}" class="${BTN} rounded-r-none font-mono">▶ ${mmss(Math.floor(a))}–${mmss(Math.ceil(b))}</button><button data-res-add="${i}:${j}" class="${BTN} rounded-l-none border-l-0" title="${L('search.toBasket')}">＋</button></span>`).join('')}</div>
           ${(r.snippets || []).map((text, j) => `<button data-res-play="${i}" data-at="${r.moments[j][0]}" class="mt-2 block text-left text-theme-sm text-gray-700 dark:text-gray-300"><span class="font-mono text-brand-500">▶ ${mmss(Math.floor(r.moments[j][0]))}</span> “${esc(text)}”</button>`).join('')}
-          ${r.tags.length ? `<div class="mt-2 truncate text-[11px] text-gray-400">${r.tags.map(id => esc(((srch.tags || []).find(t => t.id === id) || {})[window.i18n.lang === 'pl' ? 'pl' : 'en'] || id)).join(' · ')}</div>` : ''}
+          ${r.tags.length ? `<div class="mt-2 truncate text-[11px] text-gray-400">${r.tags.map(id => esc(((srch.tags || []).find(t => t.id === id) || {}).en || id)).join(' · ')}</div>` : ''}
         </div>
       </div>`; }).join('')}</div>`;
 }

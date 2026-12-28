@@ -19,12 +19,12 @@ About this scene:
 - Timecode `00:04:02:09 – 00:04:08:07`, PAL 720×576, 25/1, interlaced (BFF).
 - The camera's clock was wrong when it was recorded, so the DV VAUX date reads
   **2067-02-15 22:26:25**. The dashboard shows that verbatim and flags it
-  *"⚠ zegar kamery błędny"* (year outside 1990–2025) — a real, useful case to see
+  *"⚠ Check camera clock"* (year outside 1990–2025) — a real, useful case to see
   in the UI. The container `creation_time` is deliberately **not** stamped from it.
-- `1× nieciągłość` — the scene contains one DV discontinuity marker
+- `1 discontinuity` — the scene contains one DV discontinuity marker
   (`source_discontinuities` in the JSON), also surfaced in the UI.
 - The tape carries a `recording_date` override of **2026-09-09** and the label
-  *"Przykładowa taśma (demo)"* — those are what the tape tile/detail show; the
+  *"Sample tape (demo)"* — those are what the tape tile/detail show; the
   scene itself keeps its own VAUX timecode/date.
 
 Verify it:

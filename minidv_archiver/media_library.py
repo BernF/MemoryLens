@@ -1,4 +1,4 @@
-"""Photos & videos from digital cameras and phones ("Zdjęcia i filmy").
+"""Photos & videos from digital cameras and phones.
 
 Read-only source folders (MINIDV_MEDIA_DIRS, e.g. a NAS share mounted ro) are
 indexed into the ``media`` table; nothing under them is ever written. Everything
@@ -10,7 +10,7 @@ derived lives under ``<storage>/media/``:
 Recording date, in order: EXIF DateTimeOriginal (photos) / the container's
 creation time (videos; phones write UTC, converted to the local zone) → a date in
 the file name (IMG_20190704_123456, VID-20190704-WA0001, 2019-07-04 12.34.56) →
-none ("bez daty"). The file's mtime is never used: on a copied archive it's the
+none ("undated"). The file's mtime is never used: on a copied archive it's the
 copy date. An operator fix (``date_fix``: a date or "unknown") always wins.
 
 In the face pipeline every item is a "scene" of the pseudo tape MEDIA_TAPE whose
@@ -105,7 +105,7 @@ _SCANNER = re.compile(r"scan|canoscan|perfection|coolscan|plustek|reflecta|photo
 def analog_origin(path: str | Path, *maker: str | None) -> bool:
     """True for a scan or a tape transfer: a scanner in the EXIF make / model /
     software (``maker``), a scanner's file name (Skanuj0001.jpg, scan_12.jpg) or a
-    folder / file word like skany, VHS, Hi8, negatywy, slajdy."""
+    folder / file word like scans, VHS, Hi8, negatives, slides."""
     if any(m and _SCANNER.search(str(m)) for m in maker):
         return True
     p = Path(path)
@@ -116,7 +116,7 @@ def analog_origin(path: str | Path, *maker: str | None) -> bool:
 
 
 def date_from_folders(path: Path) -> str | None:
-    """A date in the names of the two folders above a file ("Wesele 25.04.1987")."""
+    """A date in the names of the two folders above a file ("Wedding 25.04.1987")."""
     return date_from_name(path.parent.name) or date_from_name(path.parent.parent.name)
 
 
@@ -124,7 +124,7 @@ def date_from_name(name: str) -> str | None:
     """'IMG_20190704_123456.jpg' -> '2019-07-04T12:34:56'; date-only names -> 'YYYY-MM-DD'."""
     m = _NAME_DT.search(name)
     if not m:
-        d = _NAME_DMY.search(name)                     # "Wesele 15.08.2024" (folder names)
+        d = _NAME_DMY.search(name)                     # "Wedding 15.08.2024" (folder names)
         return _sane_name(f"{d[3]}-{d[2]}-{d[1]}") if d else None
     y, mo, d, h, mi, s = m.groups()
     iso = f"{y}-{mo}-{d}" + (f"T{h}:{mi}:{s or '00'}" if h else "")
@@ -243,12 +243,12 @@ def scan(config, store) -> dict:
     right now (NAS asleep, NFS hiccup) is left alone — its items are not dropped."""
     seen, added = set(), 0
     for p, root, kind, size, mtime in walk(config):
-        # a DVD title belongs to the folder holding VIDEO_TS ("wesele rodziców"), not to VIDEO_TS
+        # a DVD title belongs to the folder holding VIDEO_TS ("Wedding"), not to VIDEO_TS
         dvd = kind == "video" and _DVD_TITLE.search(str(p)) and not p.suffix
         home = p.parent.parent if dvd and p.parent.name.upper() == "VIDEO_TS" else p.parent
         album = str(home.relative_to(root.parent))
         name = p.name
-        if dvd:                                        # DVD: "wesele rodziców — DVD", not "VTS_01"
+        if dvd:                                        # DVD: "Wedding — DVD", not "VTS_01"
             num = int(p.name[-2:])
             name = f"{home.name} — DVD" + (f" {num}" if num > 1 else "")
         if store.media_seen(str(p), album=album, name=name, kind=kind, size=size, mtime=mtime,
@@ -324,7 +324,7 @@ def _process_video(config, row: dict) -> dict:
     info = ffprobe(src_in)
     v = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
     if not v:
-        raise RuntimeError("brak ścieżki wideo")
+        raise RuntimeError("Missing video stream")
     a = next((s for s in info.get("streams", []) if s.get("codec_type") == "audio"), None)
     dur = float(info.get("format", {}).get("duration") or v.get("duration") or 0)
     tags = {k.lower(): v for src_ in [info.get("format", {})] + info.get("streams", [])

@@ -204,12 +204,12 @@ class Engine:
                 "queue": self.store.pending(), "jobs": self.store.list_jobs(),
                 "compress": self.store.list_builds()}
 
-    # ---- faces ("Osoby"): scan worker + daily schedule + person edits --------
+    # ---- faces ("People"): scan worker + daily schedule + person edits --------
     def _faces_worker(self) -> None:
         # a RUNNING row left by a crash/restart would block every future scan
         stale = self.store.get_build(FACES_KEY)
         if stale and stale["status"] == "RUNNING":
-            stale.update(status="CANCELLED", error="przerwane restartem — następny skan dokończy resztę")
+            stale.update(status="CANCELLED", error="Interrupted by restart. The next scan will resume.")
             self.store.put_build(stale)
         while True:
             time.sleep(5)
@@ -231,13 +231,13 @@ class Engine:
     def _run_face_scan(self, build: dict) -> None:
         try:
             if not faces.available():
-                raise RuntimeError("brak opencv-python-headless/numpy — zainstaluj dodatek [faces]")
+                raise RuntimeError("Missing opencv-python-headless or numpy. Install the [faces] extra.")
             res = faces.run_scan(self.config, self.store, build)
             build.update(status="READY", progress=1.0,
-                         detail=f"{res['scenes']} nowych scen · {res['faces']} twarzy · "
-                                f"{res['refined']} scen dokładnie · {res['persons']} osób")
+                         detail=f"{res['scenes']} new scenes · {res['faces']} faces · "
+                                f"{res['refined']} scenes refined · {res['persons']} people")
         except faces.ScanCancelled:
-            build.update(status="CANCELLED", detail="przerwane — następny skan dokończy resztę")
+            build.update(status="CANCELLED", detail="Interrupted. The next scan will resume.")
         except Exception as exc:  # noqa: BLE001
             build.update(status="ERROR", error=str(exc))
         build["cancel"] = False
@@ -245,16 +245,16 @@ class Engine:
 
     def start_face_scan(self) -> dict:
         if not self.config.faces_enabled:
-            raise RuntimeError("rozpoznawanie twarzy wyłączone (MINIDV_FACES=0)")
+            raise RuntimeError("Face recognition disabled (MINIDV_FACES=0)")
         return self.store.enqueue_face_scan("manual")
 
     def cancel_face_scan(self) -> dict:
         b = self.store.request_build_cancel(FACES_KEY)
         if not b:
-            raise RuntimeError("żadne skanowanie twarzy nie trwa")
+            raise RuntimeError("No face scan is running")
         return b
 
-    # ---- photos & videos ("Zdjęcia i filmy") -------------------------------
+    # ---- photos & videos  -------------------------------
     def _media_reproxy(self, ml, busy, budget_s: float = 600) -> None:
         """Video copies queued for re-encoding with today's settings (one, or all at
         once), a few at a time so new files keep being indexed meanwhile — and
@@ -277,7 +277,7 @@ class Engine:
         """Queue one video's browser copy for re-encoding with the current settings."""
         row = self.store.media_get(media_id)
         if not row or row.get("parent_id") or row.get("kind") != "video" or row.get("proxy") != 1:
-            raise ValueError("to nie jest film z gotową kopią")
+            raise ValueError("This video has no ready copy")
         self.store.media_update(media_id, reproxy=1)
         self.store.set_meta("media_rescan", "1")
         return {"id": media_id, "queued": True}
@@ -340,8 +340,8 @@ class Engine:
 
     # the indexer as a row in Tasks (not a queued build: it's always on) ------------
     MEDIA_KEY = "_media/INDEX"
-    MEDIA_STAGES = {"scan": "przegląd folderów", "thumbs": "miniatury i daty", "convert": "konwersja do MP4",
-                    "split": "podział na sceny"}
+    MEDIA_STAGES = {"scan": "Scanning folders", "thumbs": "Thumbnails and dates", "convert": "Converting to MP4",
+                    "split": "Splitting into scenes"}
     _media_last_report = 0.0
 
     def _media_report(self, stage: str, i: int, total: int, detail: str, frac: float = 0.0) -> None:
@@ -350,7 +350,7 @@ class Engine:
         self._media_last_report = time.monotonic()
         prog = (i + frac) / total if total else None
         self.store.put_build({"key": self.MEDIA_KEY, "tape_id": "_media", "token": "INDEX", "mode": "media",
-                              "title": "Zdjęcia i filmy", "status": "RUNNING", "stage": stage,
+                              "title": "Photos and videos", "status": "RUNNING", "stage": stage,
                               "stage_name": self.MEDIA_STAGES.get(stage, stage), "detail": detail,
                               "done": i, "total": total, "progress": round(prog, 4) if prog is not None else None,
                               "path": "", "size": None, "error": None})
@@ -362,7 +362,7 @@ class Engine:
         if row and row["status"] == "RUNNING":
             c = self.store.media_counts()
             row.update(status="ERROR" if error else "READY", error=error, progress=1.0, stage=None,
-                       detail=f"{c['photos']} zdjęć · {c['videos']} filmów")
+                       detail=f"{c['photos']} photos · {c['videos']} videos")
             self.store.put_build(row)
 
     def media_status(self) -> dict:
@@ -370,7 +370,7 @@ class Engine:
         return {"enabled": bool(ml.roots(self.config)), **self.store.media_counts(),
                 "scanned_at": self.store.get_meta("media_scanned_at")}
 
-    # ---- films about a person ("Zmontuj film", memories.py) -----------------------
+    # ---- films about a person ("Make a film", memories.py) -----------------------
     MEMORY_TAPE = "_memories"
 
     @staticmethod
@@ -396,15 +396,15 @@ class Engine:
         groups, mode = people_filter.parse(opts)
         p = self.store.face_person(person_id)
         if not p:
-            raise ValueError("nie ma takiej osoby")
+            raise ValueError("Person not found")
         length = opts.get("length") if opts.get("length") in mem.LENGTHS else "medium"
         sources = [x for x in (opts.get("sources") or ["dv", "video", "photo"]) if x in ("dv", "video", "photo")]
         music = opts.get("music")
         if music is not None and not isinstance(music, str):
-            raise ValueError("zły utwór")
+            raise ValueError("Invalid track")
         params = {"length": length, "sources": sources or ["dv", "video", "photo"], "music": music or None,
                   "date_from": _date_bound(opts.get("date_from")), "date_to": _date_bound(opts.get("date_to")),
-                  "lang": "en" if opts.get("lang") == "en" else "pl", "seed": random.randrange(1 << 30)}
+                  "seed": random.randrange(1 << 30)}
         title = p["name"] or ""
         if groups:
             if person_id not in groups[0]:
@@ -466,11 +466,11 @@ class Engine:
         """Same moments, other music (the cuts are re-timed to its beat)."""
         m = self.store.memory_get(memory_id)
         if not m:
-            raise ValueError("nie ma takiego filmu")
+            raise ValueError("Film not found")
         if m["status"] in ("QUEUED", "RUNNING"):
-            raise RuntimeError("film jest właśnie montowany")
+            raise RuntimeError("Film is rendering")
         if music is not None and not isinstance(music, str):
-            raise ValueError("zły utwór")
+            raise ValueError("Invalid track")
         params = {**(m["params"] or {}), "music": music or None}
         self.store.memory_update(memory_id, params=params, status="QUEUED", progress=0, error=None)
         self._enqueue_memory(memory_id)
@@ -479,9 +479,9 @@ class Engine:
     def delete_memory(self, memory_id: int) -> dict:
         m = self.store.memory_get(memory_id)
         if not m:
-            raise ValueError("nie ma takiego filmu")
+            raise ValueError("Film not found")
         if m["status"] == "RUNNING":
-            raise RuntimeError("film jest właśnie montowany — usuń go po skończeniu")
+            raise RuntimeError("Wait until the film finishes rendering before deleting it")
         self.store.memory_delete(memory_id)
         if m.get("path"):
             Path(m["path"]).unlink(missing_ok=True)
@@ -549,7 +549,7 @@ class Engine:
                                     date_from=start, date_to=end, sources=sources)
             items = mem.fit_to_beats(plan, period, offset, None if extended else music_s, timing=timing)
             if len(items) < 2:
-                raise RuntimeError("za mało nagrań i zdjęć z tą osobą w wybranym okresie")
+                raise RuntimeError("Too few matching videos and photos in the selected period")
             years = sorted({c["date"][:4] for c in items if c.get("date")})
             subtitle = (f"{years[0]}–{years[-1]}" if len(years) > 1 else years[0]) if years else ""
             out_dir = self.config.storage / "memories"
@@ -560,7 +560,7 @@ class Engine:
                 on_progress(f)
                 self.store.memory_update(mid, progress=round(f, 3))
             dur = mem.render(self.config, items, out, title=m.get("title") or "", subtitle=subtitle, music=music,
-                             offset=offset, lang=params.get("lang", "pl"), progress=progress, timing=timing)
+                             offset=offset, progress=progress, timing=timing)
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "2.2", "-i", str(out), "-frames:v", "1",
                             "-vf", "scale=640:-2", str(out.with_suffix(".jpg"))])     # cover: the title over the start
             old = m.get("path")
@@ -575,7 +575,7 @@ class Engine:
             self.store.memory_update(mid, status="ERROR", error=str(exc)[-300:])
             raise
 
-    # ---- the editing basket ("Kosz montażowy", basket.py) ----------------------------
+    # ---- the editing basket ("Editing basket", basket.py) ----------------------------
     BASKET_BUCKET = "_basket"
 
     def basket(self, workspace: str | None) -> list[dict]:
@@ -601,7 +601,7 @@ class Engine:
             if not (isinstance(tid, str) and isinstance(sid, str)
                     and (tid == ml.MEDIA_TAPE or re.fullmatch(r"[0-9A-Za-z._-]{1,80}", tid))
                     and re.fullmatch(r"[0-9A-Za-z._-]{1,80}", sid)):
-                raise ValueError("zła scena")
+                raise ValueError("Invalid scene")
             a, b = float(it.get("start") or 0), float(it.get("end") or 0)
             self.store.basket_add(workspace or "default", tid, sid, max(0.0, min(a, b)), max(a, b))
             n += 1
@@ -614,7 +614,7 @@ class Engine:
         ws = workspace or "default"
         items = self.store.basket(ws)
         if not items:
-            raise FileNotFoundError("kosz jest pusty")
+            raise FileNotFoundError("The basket is empty")
         token = "B-" + hashlib.sha1(json.dumps([[i["tape_id"], i["scene_id"], i["start"], i["end"]]
                                                  for i in items]).encode()).hexdigest()[:12]
         key = f"{self.BASKET_BUCKET}/{token}"
@@ -625,7 +625,7 @@ class Engine:
                 return dict(existing)
             out = self.config.storage / "tmp" / "share" / f"{self.BASKET_BUCKET}_{token}.zip"
             build = {"key": key, "token": token, "tape_id": self.BASKET_BUCKET, "mode": "basket",
-                     "title": f"Kosz montażowy ({len(items)})", "workspace": ws, "items": items, "sources": [],
+                     "title": f"Editing basket ({len(items)})", "workspace": ws, "items": items, "sources": [],
                      "status": "QUEUED", "path": str(out), "size": None, "error": None}
             self.store.put_build(build)
             self.proc_cv.notify_all()
@@ -662,7 +662,7 @@ class Engine:
     def media_item(self, media_id: int) -> dict:
         row = self.store.media_get(media_id)
         if not row:
-            raise FileNotFoundError("nie ma takiego pliku")
+            raise FileNotFoundError("File not found")
         return row
 
     def media_details(self, workspace: str | None, media_id: int, edit: dict | None = None) -> dict:
@@ -681,7 +681,7 @@ class Engine:
     def media_set_album_date(self, workspace: str | None, album: str, value) -> dict:
         v = str(value or "").strip()[:10]
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
-            raise ValueError("data w formacie RRRR-MM-DD")
+            raise ValueError("Use YYYY-MM-DD")
         return {"album": album, "dated": self.store.media_set_album_date(workspace or "default", album, v)}
 
     def media_set_date(self, media_id: int, value, whole: bool = False) -> dict:
@@ -690,7 +690,7 @@ class Engine:
         row = self.media_item(media_id)
         v = str(value or "").strip()[:10]
         if v and v != "unknown" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
-            raise ValueError("data w formacie RRRR-MM-DD albo 'unknown'")
+            raise ValueError("Use YYYY-MM-DD or 'unknown'")
         if whole and row.get("parent_id"):
             self.store.media_set_family_date(row["parent_id"], v or None)
         else:
@@ -713,7 +713,7 @@ class Engine:
     def person(self, person_id: int) -> dict:
         p = faces.person_detail(self.store, person_id)
         if not p:
-            raise FileNotFoundError("nie ma takiej osoby")
+            raise FileNotFoundError("Person not found")
         if not p["name"] and not p["hidden"] and faces.available():
             from . import face_refine
             p["suggest"] = face_refine.suggestions(self.config, self.store, p["workspace"]).get(person_id)
@@ -722,7 +722,7 @@ class Engine:
     def update_person(self, person_id: int, *, name=None, hidden=None, group=None, membership=None) -> dict:
         p = self.store.face_person(person_id)
         if not p:
-            raise FileNotFoundError("nie ma takiej osoby")
+            raise FileNotFoundError("Person not found")
         if name is not None:
             name = str(name).strip()[:80]
             other = name and self.store.face_person_by_name(p["workspace"], name, exclude=person_id)
@@ -766,9 +766,9 @@ class Engine:
     def reject_suggestion(self, person_id: int, other_id: int) -> dict:
         a, b = self.store.face_person(person_id), self.store.face_person(other_id)
         if not a or not b:
-            raise FileNotFoundError("nie ma takiej osoby")
+            raise FileNotFoundError("Person not found")
         if a["workspace"] != b["workspace"]:
-            raise ValueError("różne workspace")
+            raise ValueError("Different workspaces")
         self.store.face_reject_pair(person_id, other_id)
         return {"person": person_id, "not": other_id}
 
@@ -819,7 +819,7 @@ class Engine:
 
     def merge_persons(self, src: int, dst: int, *, source_version=None, target_version=None) -> dict:
         if src == dst:
-            raise ValueError("to ta sama osoba")
+            raise ValueError("Select two different people")
         self.store.face_merge(src, dst, source_version=source_version, target_version=target_version)
         self.store.memories_move(src, dst)                 # its films now belong to the merged person
         faces.recompute_person(self.store, dst)
@@ -867,7 +867,7 @@ class Engine:
     def create_workspace(self, name: str) -> dict:
         name = (name or "").strip()
         if not name or not WORKSPACE_RE.fullmatch(name):
-            raise ValueError("nieprawidłowa nazwa workspace")
+            raise ValueError("Invalid workspace name")
         self.store.ensure_workspace(name)
         return {"name": name}
 
@@ -879,7 +879,7 @@ class Engine:
         keys = [f"{m['tape_id']}/{m['scene_id']}" for m in members
                if isinstance(m, dict) and m.get("tape_id") and m.get("scene_id")]
         if len(keys) < 2:
-            raise ValueError("potrzeba co najmniej 2 scen do odrzucenia grupy")
+            raise ValueError("Select at least two scenes to dismiss a group")
         pairs = 0
         for i in range(len(keys)):
             for j in range(i + 1, len(keys)):
@@ -891,7 +891,7 @@ class Engine:
     def start_reprobe(self, tape_id: str, force: bool = False) -> dict:
         self._tape_dir(tape_id)
         return self._enqueue_build(tape_id, "REPROBE-F" if force else "REPROBE",
-                                   [tape_id], "reprobe", f"{tape_id} · ponowna sonda jakości")
+                                   [tape_id], "reprobe", f"{tape_id} · Repeat quality scan")
 
     def _reprobe_tape(self, tape_id: str, force: bool = False) -> dict:
         from .media import scene_probe_quality
@@ -942,7 +942,7 @@ class Engine:
     def start_metadata_backfill(self, tape_id: str, force: bool = False) -> dict:
         self._tape_dir(tape_id)
         return self._enqueue_build(tape_id, "METABACKFILL-F" if force else "METABACKFILL", [tape_id],
-                                   "backfill_meta", f"{tape_id} · uzupełnienie daty nagrania w MP4")
+                                   "backfill_meta", f"{tape_id} · Add recording date to MP4")
 
     def _backfill_metadata_tape(self, tape_id: str, force: bool = False) -> dict:
         """Writes creation_time/date onto scene MP4s (and tape.mp4) that are missing
@@ -989,9 +989,9 @@ class Engine:
         if (tape_mp4.exists() and first_dt
                 and (force or not ffprobe(tape_mp4).get("format", {}).get("tags", {}).get("creation_time"))):
             tape_meta = json.loads((d / "tape.json").read_text())
-            remux_metadata(tape_mp4, {"title": f"{tape_id} — cała taśma", "date": first_dt[:10],
+            remux_metadata(tape_mp4, {"title": f"{tape_id} — full tape", "date": first_dt[:10],
                                       "creation_time": local_to_utc_iso(first_dt, tz_name),
-                                      "comment": f"MiniDV {tape_id} · {tape_meta.get('scene_count', 0)} scen · sklejony podgląd"})
+                                      "comment": f"MiniDV {tape_id} · {tape_meta.get('scene_count', 0)} scenes · combined preview"})
             updated += 1
         if hashes:
             self._refresh_sha_lines(d, hashes)
@@ -1032,7 +1032,7 @@ class Engine:
     def _tape_dir(self, tape_id: str) -> Path:
         d = self.config.tapes / tape_id
         if d.parent != self.config.tapes or not (d / "tape.json").exists():
-            raise FileNotFoundError(f"nie ma kasety {tape_id}")
+            raise FileNotFoundError(f"Tape not found {tape_id}")
         return d
 
     @staticmethod
@@ -1049,23 +1049,23 @@ class Engine:
         with restore=True — a denoise/repair MP4 built from the DV master(s).
         stabilize/upscale only apply together with restore=True."""
         d = self._tape_dir(tape_id)
-        label = (f" · scena {scene_id}" if scene_id else " — cała taśma")
+        label = (f" · scene {scene_id}" if scene_id else " — full tape")
         if restore:
             if scene_id is None:
                 srcs = sorted(d.glob("[0-9]*.dv.zst"))
                 if not srcs:
-                    raise FileNotFoundError("brak masterów .dv.zst")
+                    raise FileNotFoundError("Missing .dv.zst masters")
             else:
                 src = d / f"{scene_id}.dv.zst"
                 if not src.exists():
-                    raise FileNotFoundError(f"nie ma pliku {src.name}")
+                    raise FileNotFoundError(f"File not found {src.name}")
                 srcs = [src]
             return self._enqueue_build(tape_id, (scene_id or "TAPE") + self._restore_tag(stabilize, upscale),
                                        srcs, "restore", f"{tape_id}{label} · naprawiony",
                                        stabilize=stabilize, upscale=upscale)
         src = d / ("tape.mp4" if scene_id is None else f"{scene_id}.mp4")
         if not src.exists():
-            raise FileNotFoundError(f"nie ma pliku {src.name}")
+            raise FileNotFoundError(f"File not found {src.name}")
         return self._enqueue_build(tape_id, scene_id or "TAPE", [src], "share", f"{tape_id}{label}")
 
     def start_selection(self, tape_id: str, scene_ids: list[str], share: bool = False,
@@ -1078,19 +1078,19 @@ class Engine:
         d = self._tape_dir(tape_id)
         ids = sorted({s for s in scene_ids if re.fullmatch(r"[0-9A-Za-z._-]{1,80}", s or "")})
         if not ids:
-            raise FileNotFoundError("pusta lista scen")
+            raise FileNotFoundError("No scenes selected")
         if archive:
             srcs = [d / f"{s}.mp4" for s in ids]
             missing = [p.name for p in srcs if not p.exists()]
             if missing:
-                raise FileNotFoundError("brak scen: " + ", ".join(missing))
+                raise FileNotFoundError("Missing scenes: " + ", ".join(missing))
             token = "SEL-" + hashlib.sha1("\n".join(ids).encode()).hexdigest()[:12] + "-ZIP"
             return self._enqueue_build(tape_id, token, srcs, "archive", f"{tape_id} · {len(ids)} scen (ZIP)")
         suffix = ".dv.zst" if restore else ".mp4"
         srcs = [d / f"{s}{suffix}" for s in ids]
         missing = [p.name for p in srcs if not p.exists()]
         if missing:
-            raise FileNotFoundError("brak scen: " + ", ".join(missing))
+            raise FileNotFoundError("Missing scenes: " + ", ".join(missing))
         tag = self._restore_tag(stabilize, upscale) if restore else "-FB" if share else ""
         token = "SEL-" + hashlib.sha1("\n".join(ids).encode()).hexdigest()[:12] + tag
         mode = "restore" if restore else "share" if share else "concat"
@@ -1123,35 +1123,35 @@ class Engine:
             seen.add((tid, sid))
             pairs.append((tid, sid))
         if not pairs:
-            raise FileNotFoundError("pusta lista scen")
+            raise FileNotFoundError("No scenes selected")
         # camera/phone photos & videos mixed in -> a re-encoded montage (MiniDV alone
         # stays a lossless stream-copy join; "restore" works from DV masters only)
         mixed = any(t == ml.MEDIA_TAPE for t, _ in pairs)
         if mixed and restore and not archive:
-            raise ValueError("naprawa z masterów działa tylko dla samych scen MiniDV — odznacz zdjęcia i filmy "
-                             "albo zbuduj zwykły film")
+            raise ValueError("Restoration requires MiniDV scenes. Deselect photos and videos "
+                             "or create a standard film.")
         suffix = ".dv.zst" if (restore and not archive) else ".mp4"
         srcs, kinds = [], []
         for tid, sid in pairs:
             if tid == ml.MEDIA_TAPE:
                 row = self.store.media_get(int(sid)) if sid.isdigit() else None
                 if not row:
-                    raise FileNotFoundError(f"nie ma pliku {sid}")
+                    raise FileNotFoundError(f"File not found {sid}")
                 p = Path(row["path"]) if archive or row["kind"] == "photo" else ml.video_path(self.config, row)
                 if p is None:
-                    raise FileNotFoundError(f"{row['name']}: film jeszcze się konwertuje — spróbuj za chwilę")
+                    raise FileNotFoundError(f"{row['name']}: Video conversion in progress. Try again shortly.")
                 srcs.append(p)
                 kinds.append(row["kind"])
                 continue
             d = self._tape_dir(tid)
             p = d / f"{sid}{suffix}"
             if not p.exists():
-                raise FileNotFoundError(f"nie ma pliku {tid}/{sid}{suffix}")
+                raise FileNotFoundError(f"File not found {tid}/{sid}{suffix}")
             srcs.append(p)
             kinds.append("dv")
         tag = "-ZIP" if archive else (self._restore_tag(stabilize, upscale) if restore else "-MIX" if mixed else "")
         token = "PL-" + hashlib.sha1("\n".join(f"{t}/{s}" for t, s in pairs).encode()).hexdigest()[:12] + tag
-        ttl = title or f"Wybrane sceny ({len(pairs)})"
+        ttl = title or f"Selected scenes ({len(pairs)})"
         mode = "archive" if archive else "restore" if restore else "montage" if mixed else "concat"
         return self._enqueue_build(self.PLAYLIST_BUCKET, token, srcs, mode, ttl,
                                    stabilize=stabilize if (restore and not archive) else False,
@@ -1250,16 +1250,16 @@ class Engine:
         with self.lock:
             job = self.store.get_job(tape_id)
             if not job:
-                raise FileNotFoundError(f"brak zadania {tape_id}")
+                raise FileNotFoundError(f"Job not found {tape_id}")
             if job.get("status") not in TERMINAL or job.get("status") == "COMPLETED":
-                raise RuntimeError('można usunąć tylko przerwane/błędne zadania — '
-                                   'ukończoną kasetę usuń przez "Usuń kasetę"')
+                raise RuntimeError('Only cancelled or failed jobs can be removed. '
+                                   'Use "Delete tape" for completed tapes.')
             if self._busy(tape_id):
-                raise RuntimeError("zadanie jest w użyciu — poczekaj, aż się skończy")
+                raise RuntimeError("Job in use. Wait for it to finish.")
             d = self.config.tapes / tape_id
             if d.is_dir():
                 if (d / "tape.json").exists():
-                    raise RuntimeError('kaseta ma zarchiwizowane dane — usuń ją przez "Usuń kasetę"')
+                    raise RuntimeError('Tape contains archived data. Use "Delete tape".')
                 shutil.rmtree(d, ignore_errors=True)   # partial/orphaned archive dir, no tape.json
             shutil.rmtree(self.config.working / tape_id, ignore_errors=True)
             self.store.delete_job(tape_id)
@@ -1270,10 +1270,10 @@ class Engine:
     def delete_tape(self, tape_id: str) -> dict:
         with self.lock:
             if self._busy(tape_id):
-                raise RuntimeError("kaseta jest w użyciu — poczekaj, aż zadanie się skończy")
+                raise RuntimeError("Tape in use. Wait for the job to finish.")
             d = self.config.tapes / tape_id
             if d.parent != self.config.tapes or not d.is_dir():
-                raise FileNotFoundError(f"nie ma kasety {tape_id}")
+                raise FileNotFoundError(f"Tape not found {tape_id}")
             shutil.rmtree(d, ignore_errors=True)
             shutil.rmtree(self.config.working / tape_id, ignore_errors=True)
             self.store.delete_job(tape_id)
@@ -1286,25 +1286,25 @@ class Engine:
         """Deleting scenes rebuilds the whole-tape proxy (re-concats every remaining
         scene's MP4) — for a tape with hundreds of scenes that's slow enough to time
         out the HTTP request, so this runs in the background like the other on-demand
-        builds, visible (and individually retryable) in Zadania instead of silently
+        builds, visible (and individually retryable) in Jobs instead of silently
         stalling partway through a browser-side loop over many tapes."""
         self._tape_dir(tape_id)
         ids = sorted({s for s in scene_ids if re.fullmatch(r"[0-9A-Za-z._-]{1,80}", s or "")})
         if not ids:
-            raise FileNotFoundError("pusta lista scen")
+            raise FileNotFoundError("No scenes selected")
         token = "DEL-" + hashlib.sha1("\n".join(ids).encode()).hexdigest()[:12]
-        return self._enqueue_build(tape_id, token, ids, "delete", f"{tape_id} · usuń {len(ids)} scen")
+        return self._enqueue_build(tape_id, token, ids, "delete", f"{tape_id} · delete {len(ids)} scenes")
 
     def delete_scenes(self, tape_id: str, scene_ids: list[str], _from_build: bool = False) -> dict:
         with self.lock:
             if self._busy(tape_id, ignore_builds=_from_build):
-                raise RuntimeError("kaseta jest w użyciu — spróbuj później")
+                raise RuntimeError("Tape in use. Try again later.")
         d = self._tape_dir(tape_id)
         tape = json.loads((d / "tape.json").read_text())
         ids = {s for s in scene_ids if re.fullmatch(r"[0-9A-Za-z._-]{1,80}", s or "")}
         removed = [s["scene_id"] for s in tape.get("scenes", []) if s["scene_id"] in ids]
         if not removed:
-            raise FileNotFoundError("brak takich scen w kasecie")
+            raise FileNotFoundError("Scenes not found on this tape")
         for sid in removed:
             for suffix in (".dv.zst", ".mp4", ".json"):
                 (d / f"{sid}{suffix}").unlink(missing_ok=True)
@@ -1315,7 +1315,7 @@ class Engine:
         if proxies:
             try:
                 from .media import concat_mp4
-                concat_mp4(proxies, d / "tape.mp4", meta={"title": f"{tape_id} — cała taśma"})
+                concat_mp4(proxies, d / "tape.mp4", meta={"title": f"{tape_id} — full tape"})
                 tape["proxy_full"] = {"filename": "tape.mp4", "size": (d / "tape.mp4").stat().st_size}
             except Exception:
                 (d / "tape.mp4").unlink(missing_ok=True)
@@ -1350,18 +1350,18 @@ class Engine:
 
     def rename_tape(self, tape_id: str, new_id: str) -> dict:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", new_id or ""):
-            raise ValueError("niepoprawna nazwa kasety (dozwolone: litery, cyfry, . _ -)")
+            raise ValueError("Invalid tape name. Use letters, digits, dots, underscores or hyphens.")
         with self.lock:
             if self._busy(tape_id):
-                raise RuntimeError("kaseta jest w użyciu — poczekaj, aż zadanie się skończy")
+                raise RuntimeError("Tape in use. Wait for the job to finish.")
             src = self.config.tapes / tape_id
             if src.parent != self.config.tapes or not src.is_dir():
-                raise FileNotFoundError(f"nie ma kasety {tape_id}")
+                raise FileNotFoundError(f"Tape not found {tape_id}")
             if new_id == tape_id:
                 return {"tape_id": new_id}
             if ((self.config.tapes / new_id).exists() or (self.config.working / new_id).exists()
                     or new_id in self.jobs):
-                raise FileExistsError(f"nazwa zajęta: {new_id}")
+                raise FileExistsError(f"Name already in use: {new_id}")
             dst = self.config.tapes / new_id
             shutil.move(str(src), str(dst))
             hashes = {}
@@ -1405,7 +1405,7 @@ class Engine:
                 continue
             rd = str(value).strip()[:10]
             if rd and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", rd):
-                raise ValueError("data w formacie RRRR-MM-DD")
+                raise ValueError("Use YYYY-MM-DD")
             if rd:
                 tape[field] = rd
             else:
@@ -1428,10 +1428,10 @@ class Engine:
         own = dict(tape.get("scene_dates") or {})
         for sid, value in (dates or {}).items():
             if sid not in known:
-                raise FileNotFoundError(f"nie ma sceny {sid}")
+                raise FileNotFoundError(f"Scene not found {sid}")
             v = str(value or "").strip()[:10]
             if v and v != "unknown" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
-                raise ValueError("data w formacie RRRR-MM-DD albo 'unknown'")
+                raise ValueError("Use YYYY-MM-DD or 'unknown'")
             if v:
                 own[sid] = v
             else:
@@ -1479,10 +1479,10 @@ class Engine:
                 try:
                     ZoneInfo(timezone)
                 except ZoneInfoNotFoundError:
-                    raise ValueError(f"nieznana strefa czasowa: {timezone}") from None
+                    raise ValueError(f"Unknown time zone: {timezone}") from None
             workspace = (workspace or "").strip() or "default"
             if not WORKSPACE_RE.fullmatch(workspace):
-                raise ValueError("nieprawidłowa nazwa workspace")
+                raise ValueError("Invalid workspace name")
             if workspace != "default":
                 self.store.ensure_workspace(workspace)
             job = self._new_job(tape_id, manual_transport, timezone, workspace)
@@ -1583,27 +1583,27 @@ class Engine:
                 return "cancel"
             if not seen_data:
                 if time.monotonic() - started > cfg.play_wait_timeout:
-                    raise RuntimeError("brak strumienia DV — nie naciśnięto PLAY / brak sygnału")
+                    raise RuntimeError("No DV stream. Check playback and signal.")
                 return None
             if time.monotonic() - started > cfg.capture_max_seconds:
-                self._log(job, "osiągnięto maksymalny czas zapisu — domykam to, co zebrano")
+                self._log(job, "Maximum duration reached. Finalizing capture.")
                 return "done"
             idle, blanktail = time.monotonic() - last_growth, time.monotonic() - last_content
             if idle > cfg.no_signal_timeout:
-                self._log(job, f"Koniec — brak sygnału DV przez {int(idle)} s (kamera stanęła / koniec taśmy)")
+                self._log(job, f"Stopped after no DV signal for {int(idle)} s (camera stopped or tape ended)")
                 return "done"
             if blanktail > cfg.blank_tail_timeout:
-                self._log(job, f"Koniec nagrania — {int(blanktail)} s samych pustych klatek")
+                self._log(job, f"Capture ended after {int(blanktail)} s of blank frames")
                 return "done"
             if idle > cfg.capture_idle_timeout:
-                self._log(job, f"Koniec — {int(idle)} s bez nowych danych")
+                self._log(job, f"Stopped after {int(idle)} s without new data")
                 return "done"
             return None
 
         try:
             while not stop_reason():
                 if seg_index >= cfg.max_dvgrab_restarts:
-                    self._log(job, "osiągnięto limit restartów dvgrab — kończę zapis")
+                    self._log(job, "dvgrab restart limit reached. Finishing capture.")
                     break
                 seg_index += 1
                 cmd = ["dvgrab", "-noavc", "-card", "0", "-format", "raw", "-size", "0", "-buffers", "500"]
@@ -1614,12 +1614,12 @@ class Engine:
                 if seg_index == 1:
                     time.sleep(2)
                     if manual_transport:
-                        self._log(job, "TRYB RĘCZNY DCR-PC2E: odbiornik DV gotowy — naciśnij PLAY na kamerze. "
-                                  "Zapis domknie się automatycznie po wykryciu końca strumienia (lub naciśnij STOP).")
+                        self._log(job, "DCR-PC2E manual mode. DV receiver ready. Press PLAY on the camera. "
+                                  "Capture ends automatically when the stream ends or when you press STOP.")
                     else:
                         self.camera.command("play")
                 else:
-                    self._log(job, f"dvgrab zakończył się sam — wznawiam, segment {seg_index}")
+                    self._log(job, f"dvgrab exited. Resuming with segment {seg_index}")
                 while self.capture_proc.poll() is None:
                     tot = total()
                     if tot != last_total:
@@ -1672,7 +1672,7 @@ class Engine:
             deadline = time.monotonic() + self.config.camera_wait_timeout
             while not self.camera.info()["connected"]:
                 if self.capture_cancel.is_set() or time.monotonic() > deadline:
-                    raise CameraError("nie widać kamery na magistrali — wykonaj reset prądowy kamery i spróbuj ponownie")
+                    raise CameraError("Camera not detected. Power cycle the camera and try again.")
                 time.sleep(2)
             if rewind and not manual_transport:
                 self._set(job, "REWINDING")
@@ -1694,7 +1694,7 @@ class Engine:
             if dv_bytes == 0:
                 raise RuntimeError("capture produced no DV data")
             if self.capture_cancel.is_set() or self._store_cancelled(job):
-                self._log(job, "Przerwano ręcznie — archiwizuję zebrany materiał")
+                self._log(job, "Stopped manually. Archiving captured footage.")
                 # a capture-stage cancel has now been honored (partial tape archived);
                 # clear it before the processing stage, whose _set() guard would
                 # otherwise read this same stale flag and abort before doing anything
