@@ -130,15 +130,16 @@ def save(db, mid, sig, words):
 
 def catalog(config):
     with closing(sqlite3.connect(f"file:{config.state}/jobs.db?mode=ro", uri=True)) as src:
-        src.row_factory = sqlite3.Row
-        return {r["id"]: dict(r) for r in src.execute("""
-            SELECT * FROM media WHERE kind='video' AND status='ready' AND coalesce(split,0)=0
+        from .locations import Locations
+        bindings = Locations(src, getattr(config, "media_dirs", None), verify=False)
+        return {r["id"]: r for r in bindings.read(src, "*", """
+            WHERE kind='video' AND status='ready' AND coalesce(split,0)=0
             AND (playable=1 OR proxy=1) ORDER BY duration, id
-        """)}
+        """, speech=True)}
 
 
 def signature(row):
-    return json.dumps([VERSION, row["path"], row["size"], row["mtime"], row["proxy"],
+    return json.dumps([VERSION, row.get("_signature_path", row["path"]), row["size"], row["mtime"], row["proxy"],
                        row["clip_start"], row["clip_end"]])
 
 

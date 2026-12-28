@@ -22,6 +22,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .locations import Locations
+
 TERMINAL = {"COMPLETED", "ERROR", "CANCELLED"}
 # stage=process rows waiting for the converter
 _QUEUEABLE = ("QUEUED", "CAPTURED")
@@ -211,6 +213,8 @@ class JobStore:
                 for col, typ in cols:
                     if col not in have:
                         self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+
+            self.locations = Locations(self._conn)
 
     # ---- low-level -------------------------------------------------------
     def close(self) -> None:
@@ -1175,8 +1179,7 @@ class JobStore:
 
     def _media_rows(self, where: str = "", args=()) -> list[dict]:
         with self._lock:
-            rows = self._conn.execute(f"SELECT {', '.join(self._MEDIA_COLS)} FROM media {where}", args).fetchall()
-        return [dict(zip(self._MEDIA_COLS, r)) for r in rows]
+            return list(self.locations.read(self._conn, ", ".join(self._MEDIA_COLS), where, args))
 
     def media_seen(self, path: str, *, album: str, name: str, kind: str, size: int, mtime: float,
                    workspace: str) -> bool:
@@ -1206,8 +1209,7 @@ class JobStore:
 
     def media_paths(self) -> list[dict]:
         with self._lock:
-            return [dict(id=r[0], path=r[1], kind=r[2], size=r[3], mtime=r[4]) for r in
-                    self._conn.execute("SELECT id,path,kind,size,mtime FROM media WHERE parent_id IS NULL")]
+            return list(self.locations.read(self._conn, "id,path,kind,size,mtime", "WHERE parent_id IS NULL"))
 
     def media_delete(self, ids: list[int]) -> list[tuple[int, str]]:
         """Delete rows and their clips; returns every (id, path) removed."""
@@ -1448,10 +1450,8 @@ class JobStore:
         cols = ("id", "kind", "workspace", "album", "name", "duration", "taken", "date_fix",
                 "path", "parent_id", "playable", "proxy")
         with self._lock:
-            rows = self._conn.execute(
-                f"SELECT {', '.join(cols)} FROM media WHERE {' AND '.join(conditions)} ORDER BY id",
-                args).fetchall()
-        return [dict(zip(cols, row)) for row in rows]
+            return list(self.locations.read(self._conn, ", ".join(cols),
+                                            "WHERE " + " AND ".join(conditions) + " ORDER BY id", args))
 
     def searchable_media_ids(self, workspace: str) -> set[str]:
         """Use recorded playback readiness for tag counts, without probing files."""
