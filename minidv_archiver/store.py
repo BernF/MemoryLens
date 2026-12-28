@@ -195,7 +195,7 @@ def now() -> str:
 
 class JobStore:
     def __init__(self, path: Path | str, *, protect_named: bool = False):
-        self.protect_named = protect_named
+        self._protect_named = protect_named
         self.path = str(path)
         self._lock = threading.RLock()
         self._orphans: list = []          # clips of media files that changed (see media_seen)
@@ -571,6 +571,26 @@ class JobStore:
         with self._lock:
             self._conn.execute("INSERT INTO meta (k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
                                (k, v))
+
+    def preferences(self) -> dict:
+        raw = self.get_meta("preferences_v1")
+        return json.loads(raw) if raw else {"revision": 0, "overrides": {}}
+
+    @property
+    def protect_named(self) -> bool:
+        return self.preferences()["overrides"].get("faces_protect_named", self._protect_named)
+
+    def save_preferences(self, revision: int, overrides: dict) -> None:
+        with self._lock, self._immediate():
+            current = self.preferences()
+            if revision != current["revision"]:
+                raise RuntimeError("Settings changed elsewhere. Reload before saving.")
+            changed = current["overrides"].items() ^ overrides.items()
+            if any(key.startswith("faces_") for key, _ in changed):
+                if self._conn.execute("SELECT 1 FROM builds WHERE key=? AND status IN ('QUEUED','RUNNING')",
+                                      (FACES_KEY,)).fetchone():
+                    raise RuntimeError("Wait for the face scan to finish before changing face settings.")
+            self.set_meta("preferences_v1", json.dumps({"revision": revision + 1, "overrides": overrides}))
 
     # ---- faces: persons (clusters, per workspace) and their tracks ------------
     # A track = one person's appearance in one scene (timestamps + embedding).

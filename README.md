@@ -53,6 +53,8 @@ lossless DV archiving, scene splitting and restoration.
 
 ## What's new (December 2026)
 
+- **Settings** lets you adjust library scans, face recognition and archive-only mode
+  from a [local installation](docs/mac-library.md#local-settings).
 - Use **Spoken words** to find approximate English phrases in videos. Combine a phrase with
   a person or date, then click a transcript excerpt to play the moment. The optional
   offline worker uses Whisper Large v3 Turbo with voice activity filtering disabled.
@@ -411,6 +413,8 @@ with defaults. The ones you're most likely to touch:
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `MEMORYLENS_LOCAL_SETTINGS` | `0` | Enable Settings only for an API published exclusively on loopback. Anyone with local access can change installation-wide preferences. |
+| `MINIDV_MEDIA_AUTO` | `1` | Automatically scan the library. Manual rescans work when disabled. |
 | `MEMORYLENS_ARCHIVE_ONLY` | `false` | Set to `true` and recreate the API container to open MemoryLens on Search and hide capture tools. The browser uses photo and video filters and skips camera and tape polling. Existing files, capture services and API access stay unchanged. |
 | `MINIDV_STORAGE` | `/srv/minidv` | archive root (bind-mounted into every container) |
 | `MINIDV_CAMERA_GUID` | *(auto)* | empty = first AV/C tape device on the bus; set a GUID if several are connected |

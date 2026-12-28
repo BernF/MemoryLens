@@ -12,6 +12,15 @@
     }
   </script>
   <style>
+    #settings .settings-stack, #settings .settings-grid { display:grid; gap:1rem; grid-template-columns:minmax(0,1fr); }
+    @media (min-width:1200px) { #settings .settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    #settings .switch { appearance:none; flex:none; width:38px; height:22px; border-radius:15px;
+      padding:3px; background:#667085; cursor:pointer; }
+    #settings .switch:checked { background:#465fff; }
+    #settings .switch::before { content:""; display:block; width:16px; height:16px; background:white; border-radius:50%; }
+    #settings .switch:checked::before { transform:translateX(16px); }
+    #settings input:disabled, #settings button:disabled { opacity:.55; cursor:default; }
+    #settings input:focus-visible { outline:2px solid #8098ff; outline-offset:3px; }
     .archive-only .capture-only { display: none !important; }
   </style>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -106,6 +115,14 @@
         <li><a href="#logi" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M6 2.25A2.75 2.75 0 003.25 5v14A2.75 2.75 0 006 21.75h12A2.75 2.75 0 0020.75 19V8.31c0-.6-.24-1.17-.66-1.6l-4.05-4.05a2.25 2.25 0 00-1.6-.66H6zM4.75 5c0-.69.56-1.25 1.25-1.25h7.25V7A2.25 2.25 0 0015.5 9.25h3.75V19c0 .69-.56 1.25-1.25 1.25H6c-.69 0-1.25-.56-1.25-1.25V5z"/><path d="M7.5 12.25a.75.75 0 000 1.5h9a.75.75 0 000-1.5h-9zM7.5 15.75a.75.75 0 000 1.5h9a.75.75 0 000-1.5h-9zM6.75 9.5a.75.75 0 01.75-.75h3a.75.75 0 010 1.5h-3a.75.75 0 01-.75-.75z"/></svg>
           <span class="menu-item-text" data-i18n="sec.logi">Logs</span></a></li>
+        <li id="settingsNav" hidden><a href="#settings" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" class="menu-item-icon-inactive">
+            <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h4m5 0h9"/>
+              <circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="9.5" cy="18" r="2.5"/>
+            </g>
+          </svg>
+          <span class="menu-item-text">Settings</span></a></li>
         <li><a href="#info" @click="sidebarToggle=false" class="navlink menu-item group menu-item-inactive">
           <svg class="menu-item-icon-inactive" width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 3.25a8.75 8.75 0 100 17.5 8.75 8.75 0 000-17.5zM4.75 12a7.25 7.25 0 1114.5 0 7.25 7.25 0 01-14.5 0z"/><path d="M12 10.75a.75.75 0 01.75.75v5a.75.75 0 01-1.5 0v-5a.75.75 0 01.75-.75zM12 7a1 1 0 100 2 1 1 0 000-2z"/></svg>
           <span class="menu-item-text" data-i18n="sec.info">About</span></a></li>
@@ -394,6 +411,8 @@
           <pre id="logView" class="m-5 h-[60vh] overflow-auto whitespace-pre-wrap rounded-xl bg-gray-50 p-4 text-[11px] leading-relaxed text-gray-600 dark:bg-black/40 dark:text-gray-300">—</pre>
         </section>
 
+        <section id="settings" class="hidden scroll-mt-24"></section>
+
         <!-- About -->
         <section id="info" class="hidden scroll-mt-24 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
@@ -461,6 +480,7 @@
 <script defer src="/vendor/alpine.min.js"></script>
 <script src="/i18n.js"></script>
 <script src="/details.js"></script>
+<script src="/settings.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

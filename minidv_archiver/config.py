@@ -133,6 +133,8 @@ class Config:
     media_dirs: str = os.getenv("MINIDV_MEDIA_DIRS", "")
     media_workspace: str = os.getenv("MINIDV_MEDIA_WORKSPACE", "default")
     media_remove_missing: bool = os.getenv("MINIDV_MEDIA_REMOVE_MISSING", "1") == "1"
+    media_auto: bool = os.getenv("MINIDV_MEDIA_AUTO", "1") == "1"
+    local_settings: bool = os.getenv("MEMORYLENS_LOCAL_SETTINGS", "0") == "1"
     media_interval: int = int(os.getenv("MINIDV_MEDIA_INTERVAL", "300"))
     # videos longer than this are cut into scene clips (~45 s – 5 min, on picture
     # changes) so they open quickly; the original stays downloadable. 0 = never.
