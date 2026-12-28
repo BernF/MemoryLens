@@ -112,6 +112,20 @@ class Handler(BaseHTTPRequestHandler):
         workspace = (query.get("workspace") or [None])[0]
         source = (query.get("sources") or query.get("source") or ["all"])[0]
         try:
+            if path == "/api/ui.js":
+                # Also works when a reverse proxy serves the HTML directly.
+                data = f"window.archiveOnly = {json.dumps(CONFIG.archive_only)};".encode()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/javascript")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                return self.wfile.write(data)
+            if path == "/api/archive/status":
+                modes = {"memory", "media", "faces", "vision", "basket"}
+                builds = [b for b in ENGINE.store.list_builds()
+                          if b.get("mode") in modes or b.get("tape_id") == "_playlist"]
+                return self.json({"compress": builds})
             if path == "/api/capture/preview.mjpg":
                 return self.stream_preview()
             if path == "/api/status":
