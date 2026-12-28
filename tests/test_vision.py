@@ -370,3 +370,38 @@ def test_search_uses_metadata_and_targeted_face_queries(tmp_path, monkeypatch):
     assert svc.search({"kinds": ["photo", "video"], "limit": 1})["total"] == 3
     assert calls[-1] == {(ml.MEDIA_TAPE, "3")}
     store.close()
+
+
+@needs_ffmpeg
+def test_vision_failed_read_preserves_vectors_and_retries(tmp_path, vocab, monkeypatch):
+    cfg, store, src, ids = _library(tmp_path)
+    svc = vision.VisionService(cfg, store, encoder=FakeEncoder(), worker=True)
+    assert svc.index_once() == 3
+    before = svc.db.counts()
+    video = src / "VID_20080601_120000.mp4"
+    original = video.read_bytes()
+    video.write_bytes(b"truncated")
+    assert svc.index_once() == 0
+    assert svc.db.counts() == before
+    assert svc.status()["progress"]["failures"] == 1
+    assert svc.status()["progress"]["status"] == "PARTIAL"
+    video.write_bytes(original)
+    assert svc.index_once() == 1
+    assert svc.status()["progress"]["failures"] == 0
+    assert svc.status()["progress"]["status"] == "READY"
+    src.rename(tmp_path / "offline")
+    with pytest.raises(OSError):
+        svc.index_once()
+    assert svc.db.counts() == before
+
+
+def test_vision_standby_and_vocabulary(tmp_path):
+    cfg = Config(storage=tmp_path, vision_auto=False)
+    cfg.ensure_dirs()
+    store = JobStore(cfg.state / "jobs.db")
+    svc = vision.VisionService(cfg, store, worker=True)
+    assert not svc.status()["automatic"]
+    assert not vision.VisionService(cfg, store).status()["automatic"]
+    assert len(vision.TAGS) == len({tag["id"] for tag in vision.TAGS})
+    assert all(tag["cat"] in vision.CATEGORIES for tag in vision.TAGS)
+    assert {"Show jumping", "BC Ferries", "Soccer", "Camping"} <= {tag["en"] for tag in vision.TAGS}

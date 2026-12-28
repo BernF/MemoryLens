@@ -2,6 +2,16 @@
 // localStorage; switching reloads the page (simpler than re-rendering every cache).
 (function () {
   const EN = {
+    'search.disabled': 'Automatic analysis off',
+    'search.failed': 'Analysis failed',
+    'search.partial': 'Incomplete',
+    'search.starting': 'Starting',
+    'search.download': 'Downloading model',
+    'search.catalog': 'Checking files',
+    'search.waiting': 'Waiting',
+    'search.rate': '{rate} items/s · {left} left · estimated {time} for this pass',
+    'search.retry': '{n} failed, retry next pass',
+
     'sec.films': 'Films',
     'film.customTitle': 'Film title',
     'film.autoTitle': 'Use selected names',
@@ -251,7 +261,7 @@
     'match.more': 'Show more',
     'search.without': 'Without', 'search.addPerson': '+ person…',
     'search.tags': 'Tags', 'search.allTags': 'also tags not found yet', 'search.clearTags': 'clear tags',
-    'search.tagHint': 'click: must have · again: must not have · again: off', 'search.noTags': 'No tags yet — the analysis is still running.',
+    'search.tagHint': 'click: must have · again: must not have · again: off', 'search.noTags': 'No matching tags yet.',
     'search.askSomething': 'Type something, or pick a tag, a person or a period.', 'search.searching': 'Searching…',
     'search.none': 'Nothing found. Try other words, fewer filters — or wait until the analysis gets further.',
     'search.found': '{n} found', 'search.shown': 'showing the first {n}', 'search.addAll': '＋ All to the basket', 'search.toBasket': 'Add to the basket',
@@ -348,6 +358,16 @@
   };
 
   const PL = {
+    'search.disabled': 'Analiza automatyczna wyłączona',
+    'search.failed': 'Błąd analizy',
+    'search.partial': 'Nie ukończono',
+    'search.starting': 'Uruchamianie',
+    'search.download': 'Pobieranie modelu',
+    'search.catalog': 'Sprawdzanie plików',
+    'search.waiting': 'Oczekiwanie',
+    'search.rate': '{rate} plików/s · pozostało {left} · do końca etapu około {time}',
+    'search.retry': 'Błędy ({n}), ponowienie przy następnej analizie',
+
     'sec.films': 'Filmy',
     'film.customTitle': 'Tytuł filmu',
     'film.autoTitle': 'Użyj wybranych imion',
@@ -587,7 +607,7 @@
     'match.more': 'Pokaż więcej',
     'search.without': 'Bez osób', 'search.addPerson': '+ osoba…',
     'search.tags': 'Tagi', 'search.allTags': 'także tagi jeszcze nieznalezione', 'search.clearTags': 'wyczyść tagi',
-    'search.tagHint': 'klik: musi być · drugi: nie może być · trzeci: wyłącz', 'search.noTags': 'Jeszcze nie ma tagów — analiza trwa.',
+    'search.tagHint': 'klik: musi być · drugi: nie może być · trzeci: wyłącz', 'search.noTags': 'Brak pasujących tagów.',
     'search.askSomething': 'Wpisz coś albo wybierz tag, osobę lub okres.', 'search.searching': 'Szukam…',
     'search.none': 'Nic nie znaleziono. Spróbuj innych słów, mniej filtrów — albo poczekaj, aż analiza zajdzie dalej.',
     'search.found': 'Znaleziono: {n}', 'search.shown': 'pokazuję pierwsze {n}', 'search.addAll': '＋ Wszystko do kosza', 'search.toBasket': 'Do kosza',
