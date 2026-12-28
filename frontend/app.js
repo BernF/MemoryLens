@@ -2103,6 +2103,7 @@ const buildLabel = b => {
   const t = b.token || '';
   if (b.mode === 'faces') return L('build.facesLabel');
   if (b.mode === 'media') return L('build.mediaLabel');
+  if (b.mode === 'speech') return L('build.speechLabel');
   if (b.mode === 'vision') return L('build.visionLabel');
   if (t.startsWith('REPROBE') || t === 'METABACKFILL' || t.startsWith('SEL-') || t.startsWith('DEL-') || ['TAPE', 'tape'].includes(t)) return b.tape_id;
   return `${b.tape_id} · ${t.replace(/-RES$/, '')}`;
@@ -2118,13 +2119,13 @@ function buildDownloadUrl(b) {
 }
 function activeBuilds(builds) {
   return (builds || []).filter(b => b.status === 'QUEUED' || b.status === 'RUNNING'
-    || (b.updated_at && Date.now() - Date.parse(b.updated_at) < 5 * 60 * 1000));
+    || b.status === 'RETRY' || (b.updated_at && Date.now() - Date.parse(b.updated_at) < 5 * 60 * 1000));
 }
 let jobsSig = '';
 function renderJobs(list, queue, builds) {
   builds = activeBuilds(builds);
   const sig = JSON.stringify([list.map(j => [j.tape_id, j.status, j.current_scene, j.captured_bytes, j.scene_index]),
-    builds.map(b => [b.key, b.status, b.progress, b.detail])]);
+    builds.map(b => [b.key, b.status, b.progress, b.detail, b.eta_s])]);
   if (sig === jobsSig) return; jobsSig = sig;
   const jobRows = list.map(j => {
     const [txt, cls] = jobBadge(j, queue), run = !TERMINAL.has(j.status);
@@ -2149,7 +2150,8 @@ function renderJobs(list, queue, builds) {
       : b.status === 'READY' ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400'
       : b.status === 'QUEUED' || b.status === 'CANCELLED' ? 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-200'
       : 'bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-400';
-    const pct = b.status === 'RUNNING' && typeof b.progress === 'number' ? Math.round(b.progress * 100) : null;
+    const pct = b.mode === 'speech' ? Math.floor(b.progress * 1000) / 10
+      : b.status === 'RUNNING' && typeof b.progress === 'number' ? Math.round(b.progress * 100) : null;
     const dlUrl = b.status === 'READY' ? buildDownloadUrl(b) : null;
     const live = b.status === 'QUEUED' || b.status === 'RUNNING';
     // the face scan reports which scene it's on, counts and an ETA, and can be stopped
@@ -2160,6 +2162,7 @@ function renderJobs(list, queue, builds) {
       live && b.eta_s && L('job.eta', { t: fmtDuration(b.eta_s) })].filter(Boolean).join(' · ')
       : b.mode === 'media' ? [live && b.stage && L('media.stage.' + b.stage), b.detail && esc(b.detail),
         live && b.total ? `${(b.done ?? 0) + 1}/${b.total}` : ''].filter(Boolean).join(' · ')
+      : b.mode === 'speech' ? [esc(b.detail), b.eta_s && L('job.eta', { t: fmtDuration(b.eta_s) })].filter(Boolean).join(' · ')
       : b.mode === 'vision' ? [b.detail && esc(b.detail), live && b.total ? `${b.done ?? 0}/${b.total}` : '',
         b.scenes != null && L('search.indexed', { scenes: b.scenes, frames: b.frames ?? 0 })].filter(Boolean).join(' · ') : '';
     return `<div class="rounded-xl border border-gray-200 p-3 dark:border-gray-800">

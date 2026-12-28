@@ -43,3 +43,41 @@ def test_alignment():
     words = speech.joined_words([[0, 1, "Peek"], [1, 2, "-a"], [2, 3, "-boo"], [11, 12, "again"]])
     assert spoken_search.matches(words, [{"peekaboo": 1}])
     assert not spoken_search.matches(words, [{"peekaboo": 1}, {"again": 1}])
+
+
+def test_speech_jobs(tmp_path):
+    import json
+    import time
+    from minidv_archiver.speech_jobs import SpeechJobs
+
+    cfg = Config(storage=tmp_path)
+    cfg.state.mkdir()
+    jobs = SpeechJobs()
+    existing = [{"mode": "vision"}]
+    assert jobs.builds(cfg, existing) == existing
+    store = JobStore(cfg.state / "jobs.db")
+    db = sqlite3.connect(cfg.state / "speech.db")
+    speech.initialize(db)
+    for i, seconds in enumerate([20, 200], 1):
+        store.media_seen(str(i), album="album", name="video", kind="video", size=1, mtime=1, workspace="default")
+        store.media_update(i, status="ready", playable=1, duration=seconds)
+
+    now = time.time()
+
+    def report(state, done, age=0, failed=0):
+        with db:
+            db.execute("REPLACE INTO progress VALUES(1,?)", (json.dumps(dict(
+                state=state, done=done, total=2, failed=failed, updated=now-age)),))
+        return jobs.builds(cfg, existing)
+
+    assert report("running", 0, 120)[0]["eta_s"] is None
+    speech.save(db, 1, speech.signature(speech.catalog(cfg)[1]), [])
+    row, vision = report("running", 1)
+    assert vision == existing[0] and row["status"] == "RUNNING"
+    assert row["progress"] == .5 and row["eta_s"] == 1200
+    assert report("running", 1, failed=1)[0]["failed"] == 1
+    assert report("retry", 1, failed=1)[0]["status"] == "RETRY"
+    assert report("idle", 2) == report("running", 1, 3601) == existing
+    assert not store.list_builds()
+    store.close()
+    db.close()

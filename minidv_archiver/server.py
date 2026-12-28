@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import settings
 from .config import Config
 from .engine import Engine
+from .speech_jobs import speech_jobs
 
 CONFIG = Config()
 ENGINE: Engine | None = None            # built lazily by build_engine() — importing this module has no side effects
@@ -136,15 +137,17 @@ class Handler(BaseHTTPRequestHandler):
                 modes = {"memory", "media", "faces", "vision", "basket"}
                 builds = [b for b in ENGINE.store.list_builds()
                           if b.get("mode") in modes or b.get("tape_id") == "_playlist"]
-                return self.json({"compress": builds})
+                return self.json({"compress": speech_jobs.builds(CONFIG, builds)})
             if path == "/api/capture/preview.mjpg":
                 return self.stream_preview()
             if path == "/api/status":
                 info = ENGINE.camera.info()  # sysfs only, never sends AV/C
                 camera = {**info, "transport": "CONNECTED" if info["connected"] else "NO_CAMERA", "timecode": None,
                           "avc_enabled": CONFIG.allow_fcp, "mode": "auto" if CONFIG.allow_fcp else "manual"}
+                summary = ENGINE.status()
+                summary["compress"] = speech_jobs.builds(CONFIG, summary["compress"])
                 return self.json({"camera": camera, "job": ENGINE.current_job(),
-                                  "default_recording_tz": CONFIG.default_recording_tz, **ENGINE.status()})
+                                  "default_recording_tz": CONFIG.default_recording_tz, **summary})
             if path == "/api/storage":
                 return self.json(ENGINE.storage())
             if path == "/api/sysload":
