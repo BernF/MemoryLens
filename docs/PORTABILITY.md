@@ -55,3 +55,30 @@ Repeated runs verify the mappings and retain UUIDs. Missing ownership, changed
 roots and nested roots stop the transaction. A mapping does not verify the
 contents of a destination. Before relocation, `--undo` removes only these
 tables and their maintenance triggers. Compare the assessment again.
+
+## Offline relocation
+
+The mapping tables opt the catalog into portable paths. Every worker must
+have the same MINIDV_MEDIA_DIRS. Stop writers and take a matched snapshot.
+Use a private maintenance container with the old configuration and both
+originals and the new copy mounted read-only. Keep the destination outside
+application storage. Preserve timestamps and filenames when copying.
+
+1. Look up the library UUID with `SELECT id,root FROM media_roots` in jobs.db.
+2. Run `python -m minidv_archiver.relink UUID /replacement`. This reads both
+   copies in full. It may take hours. Keep the output private. Review the
+   source, destination, count and all reported IDs. Additional destination
+   files are outside this comparison and may be discovered later.
+3. Missing, changed, inaccessible, ambiguous and virtual files block the
+   operation. Never rename or discard a collision automatically. Restore
+   access to the original before proceeding. An empty folder is insufficient.
+4. Only after approval, repeat with `--confirm TOKEN` from the report.
+   This makes a verified jobs.db backup, rechecks contents and settings
+   and changes one binding in a transaction. Keep both trees quiescent.
+5. Replace the old root in every service configuration and restart with the
+   new read-only mount. Keep the original until verification is complete.
+   For reversal, run the same preview and confirmation in the other direction
+   before restoring the old configuration.
+
+The command does not copy or delete originals. It requires an operator with
+storage access. There is no remote mount or live path-editing endpoint.
