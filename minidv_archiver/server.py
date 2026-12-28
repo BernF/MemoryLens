@@ -214,6 +214,8 @@ class Handler(BaseHTTPRequestHandler):
                 from . import memories as mem
                 _, local = mem.ensure_track(CONFIG, mparts[2])
                 return self.send_file(local)
+            if path == "/api/memories":
+                return self.json(ENGINE.film_gallery(workspace or "default"))
             if len(mparts) == 4 and mparts[:2] == ["api", "persons"] and mparts[2].isdigit() and mparts[3] == "memories":
                 return self.json(ENGINE.memories_of(int(mparts[2])))
             if len(mparts) == 4 and mparts[:2] == ["api", "memories"] and mparts[2].isdigit() and \
