@@ -109,7 +109,10 @@ def assess(config, check_files=False):
             else:
                 report["unavailable"].append(alias)
         db.execute("BEGIN")
-        rows = db.execute("SELECT id,path,parent_id FROM media ORDER BY id")
+        from .locations import Locations
+        bindings = Locations(db, config.media_dirs)
+        rows = ((r["id"], r["path"], r["parent_id"])
+                for r in bindings.read(db, "id,path,parent_id", "ORDER BY id"))
         items, problems, conflicts = mappings(rows, roots)
         report.update(items=items, problems=problems, conflicts=conflicts)
         report["roots"] = dict(Counter(i["root"] for i in items if "root" in i))

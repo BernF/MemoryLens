@@ -65,6 +65,12 @@ def state(store):
     return json.loads(raw) if raw else {"revision": 0, "rules": {}}
 
 
+def active_rules(store):
+    rules = state(store)["rules"]
+    current = store.locations.current
+    return {current.get(root, root): rule for root, rule in rules.items() if not current or root in current}
+
+
 def boundaries(config, root):
     # A nested mount has its own discovery policy. Never import it twice.
     return sorted(set(masks(root)) | {str(r.relative_to(root)) for r in ml.roots(config)
@@ -73,8 +79,9 @@ def boundaries(config, root):
 
 def describe(config, store):
     current = state(store)
+    rules = active_rules(store)
     return {"revision": current["revision"], "items": [
-        dict(root=str(root), rule=current["rules"].get(str(root), defaults(root)), locked=boundaries(config, root))
+        dict(root=str(root), rule=rules.get(str(root), defaults(root)), locked=boundaries(config, root))
         for root in ml.roots(config)]}
 
 
@@ -239,7 +246,7 @@ def request(config, store, body):
         if type(revision) is not int or revision != current["revision"]:
             raise RuntimeError("Library settings changed. Reload before continuing.")
         if op == "scan":
-            rule = current["rules"].get(str(root), defaults(root))
+            rule = active_rules(store).get(str(root), defaults(root))
             if not rule["enabled"]:
                 raise ValueError("Enable this library before scanning.")
             browse(root, "", True, config)

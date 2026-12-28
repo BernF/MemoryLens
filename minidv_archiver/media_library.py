@@ -272,15 +272,16 @@ def scan(config, store, *, only=None) -> dict:
     """Register new/changed files and optionally forget vanished ones. A root that isn't there
     right now (NAS asleep, NFS hiccup) is left alone — its items are not dropped."""
     seen, added = set(), 0
-    from .libraries import Scope, defaults, state
-    rules = state(store)["rules"]
+    from .libraries import Scope, defaults, active_rules
+    rules = active_rules(store)
     scopes = [Scope(r, rules.get(str(r), defaults(r)), config) for r in roots(config)]
     active = [s for s in scopes if s.rule["enabled"] and (only is None or str(s.root) == only)]
     for p, root, kind, size, mtime in chain.from_iterable(walk_scope(s) for s in active):
         # a DVD title belongs to the folder holding VIDEO_TS ("Wedding"), not to VIDEO_TS
         dvd = kind == "video" and _DVD_TITLE.search(str(p)) and not p.suffix
         home = p.parent.parent if dvd and p.parent.name.upper() == "VIDEO_TS" else p.parent
-        album = str(home.relative_to(root.parent))
+        original = store.locations.legacy.get(str(root), (None, str(root)))[1]
+        album = str(Path(Path(original).name) / home.relative_to(root))
         name = p.name
         if dvd:                                        # DVD: "Wedding — DVD", not "VTS_01"
             num = int(p.name[-2:])
@@ -293,7 +294,7 @@ def scan(config, store, *, only=None) -> dict:
     # A disconnected share can still show a few directories or Docker mounts.
     # Only a complete scheduled/full scan can remove missing items. An empty
     # mount, disabled library or a changed discovery filter must preserve history.
-    if config.media_remove_missing and only is None:
+    if config.media_remove_missing and only is None and not store.locations.current:
         for row in store.media_paths():
             path = row["path"]
             if path in seen:
