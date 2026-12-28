@@ -39,3 +39,19 @@ def test_unmapped_path_rolls_back_schema():
         with pytest.raises(ValueError):
             migrate(db, roots)
         assert not installed(db)
+
+
+def test_resolve_exact_originals_and_leave_clips():
+    from minidv_archiver.locations import Locations
+    db = catalog()
+    migrate(db, [Path("/a")])
+    db.execute("UPDATE media_roots SET root='/mounted'")
+    with pytest.raises(ValueError):
+        Locations(db, "/a")
+    loc = Locations(db, "/mounted")
+    rows = list(loc.read(db, "*", "ORDER BY id", speech=True))
+    assert [r["path"] for r in rows] == ["/mounted/A.jpg", "/mounted/a.jpg", "/clips/generated.mp4"]
+    assert rows[0]["_signature_path"] == "/a/A.jpg"
+    db.execute("UPDATE media_locations SET relative_path='../x' WHERE media_id=1")
+    with pytest.raises(ValueError):
+        Locations(db, "/mounted")
