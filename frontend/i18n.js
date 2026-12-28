@@ -44,7 +44,7 @@
     'app.subtitle': 'IEEE 1394 · lossless',
     'nav.menu': 'Menu',
     'sec.pulpit': 'Dashboard', 'sec.zadania': 'Tasks', 'sec.kasety': 'Tapes', 'sec.media': 'Photos & videos',
-    'sec.duplikaty': 'Duplicates', 'sec.timeline': 'Timeline', 'sec.osoby': 'People', 'sec.szukaj': 'Search', 'sec.logi': 'Logs', 'sec.info': 'About',
+    'sec.duplikaty': 'Duplicates', 'sec.timeline': 'Timeline', 'sec.osoby': 'People', 'sec.szukaj': 'Search', 'sec.logi': 'Logs', 'sec.info': 'About', 'sec.settings': 'Settings',
     'theme.title': 'Theme',
     'workspace.label': 'Workspace',
     'workspace.addTitle': 'New workspace',

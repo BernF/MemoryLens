@@ -40,6 +40,30 @@ docker compose up -d --build
 The service list should contain only `api` and `converter`. Open
 [the local library](http://127.0.0.1:8088) in a browser on the Mac.
 
+## Local settings
+
+For a single-user Mac deployment, publish the API only on `127.0.0.1` and
+set `MEMORYLENS_LOCAL_SETTINGS=1` in your private environment. Recreate the API
+and converter with the updated code. Open [Settings](http://127.0.0.1:8088/#settings)
+to adjust the interface, scan interval, missing-file cleanup and face settings.
+
+This is an installation-wide control panel without user accounts. Leave it disabled
+on shared hosts and behind proxies. The local hostname check alone cannot restrict
+network access. Disable it before making the API accessible to other users.
+
+- **Save changes** stores overrides in the catalog database. Environment values
+  remain the defaults. **Restore defaults** previews those values until you save.
+  Hiding the panel does not clear saved overrides.
+- Archive-only mode reloads the page. Other tabs pick up the new mode on refresh.
+  Library settings apply to the next pass. Changing the interval can make a scan
+  due immediately. Restarting the converter respects the previous completion time.
+- A blank face scan time disables the daily schedule. Face settings cannot change
+  while a face scan is queued or running. High-performance mode affects priority,
+  not the container CPU limit.
+- Library paths are the folders visible inside the container. Host mounts, exclusions
+  and resource limits stay in private Docker configuration. Analysis counts refresh
+  every 15 seconds while Settings is open.
+
 ## Network storage
 
 If a share can disconnect or show only part of its contents, set

@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import faces, library_index
+from . import faces, library_index, settings
 from .camera import Camera, CameraError
 from .config import Config
 from .media import process_capture, sha256
@@ -215,16 +215,20 @@ class Engine:
             time.sleep(5)
             try:
                 # cheap checks first: cv2 is only imported once there's work to do
-                if (self.config.faces_enabled and faces.due_today(self.config, self.store)
+                config = settings.effective(self.config, self.store)
+                if (config.faces_enabled and faces.due_today(config, self.store)
                         and faces.available()):
-                    faces.mark_auto_run(self.config, self.store)
+                    faces.mark_auto_run(config, self.store)
                     try:
                         self.store.enqueue_face_scan("cron")
                     except RuntimeError:
                         pass                       # one already running: the cron just skips
                 build = self.store.claim_face_scan()
                 if build:
-                    self._run_face_scan(build)
+                    # Idle priority on Linux cannot be raised again by an unprivileged thread.
+                    worker = threading.Thread(target=self._run_face_scan, args=(build,), daemon=True)
+                    worker.start()
+                    worker.join()
             except Exception:  # noqa: BLE001 - the scheduler must never die
                 pass
 
@@ -232,7 +236,7 @@ class Engine:
         try:
             if not faces.available():
                 raise RuntimeError("Missing opencv-python-headless or numpy. Install the [faces] extra.")
-            res = faces.run_scan(self.config, self.store, build)
+            res = faces.run_scan(settings.effective(self.config, self.store), self.store, build)
             build.update(status="READY", progress=1.0,
                          detail=f"{res['scenes']} new scenes · {res['faces']} faces · "
                                 f"{res['refined']} scenes refined · {res['persons']} people")
@@ -244,8 +248,8 @@ class Engine:
         self.store.put_build(build)
 
     def start_face_scan(self) -> dict:
-        if not self.config.faces_enabled:
-            raise RuntimeError("Face recognition disabled (MINIDV_FACES=0)")
+        if not settings.effective(self.config, self.store).faces_enabled:
+            raise RuntimeError("Face recognition disabled")
         return self.store.enqueue_face_scan("manual")
 
     def cancel_face_scan(self) -> dict:
@@ -292,23 +296,24 @@ class Engine:
     def _media_pass(self, *, first_pass: bool = False) -> None:
         """Process the saved queue first when restarting with pending thumbnails."""
         from . import media_library as ml
+        config = settings.effective(self.config, self.store)
         busy = lambda: bool(self.store.capture_job() or self.store.processing_job())  # noqa: E731
         resume = first_pass and bool(self.store.media_pending(limit=1))
         if not resume:
-            res = ml.scan(self.config, self.store)
+            res = ml.scan(config, self.store)
             if res["removed"]:
                 self._drop_faces(ml.MEDIA_TAPE, [str(i) for i in res["removed"]])
-        ml.process_pending(self.config, self.store, busy=busy, report=self._media_report)
+        ml.process_pending(config, self.store, busy=busy, report=self._media_report)
         if self.store.get_meta("media_analog_dates") != "1":      # once: scans / tape transfers
             ml.redate_analog(self.store)
             self.store.set_meta("media_analog_dates", "1")
-        ml.date_from_file_times(self.config, self.store)
-        ml.date_from_neighbors(self.config, self.store)
-        ml.build_proxies(self.config, self.store, busy=busy, report=self._media_report)
-        ml.backfill_fps(self.config, self.store)
+        ml.date_from_file_times(config, self.store)
+        ml.date_from_neighbors(config, self.store)
+        ml.build_proxies(config, self.store, busy=busy, report=self._media_report)
+        ml.backfill_fps(config, self.store)
         self._media_reproxy(ml, busy)
-        if self.config.media_split_min_s:
-            for parent in ml.split_long_videos(self.config, self.store, busy=busy,
+        if config.media_split_min_s:
+            for parent in ml.split_long_videos(config, self.store, busy=busy,
                                                report=self._media_report):
                 self._drop_faces(ml.MEDIA_TAPE, [str(parent)])   # its clips get scanned instead
         if not resume:
@@ -320,23 +325,31 @@ class Engine:
         dates, then (slowest) H.264 copies of videos browsers can't play. Yields to
         captures/conversions; a manual "rescan" request (meta flag) wakes it early."""
         from . import media_library as ml
-        # Resume persisted thumbnail work immediately on restart. Always rediscover
-        # on the next pass, even if a disconnected source left pending rows.
+        # Resume persisted work without starting another discovery pass on restart.
         first_pass = True
+        retry_at = 0.0
         while True:
             try:
-                if ml.roots(self.config):
-                    self._media_pass(first_pass=first_pass)
+                config = settings.effective(self.config, self.store)
+                manual = self.store.get_meta("media_rescan") == "1"
+                last = self.store.get_meta("media_scanned_at")
+                # Keep the existing deadline on restart, including deployment during analysis.
+                if first_pass and config.media_auto:
                     first_pass = False
+                    if self.store.media_pending(limit=1):
+                        retry_at = time.time()
+                due = time.time() >= retry_at if retry_at else settings.scan_due(config, last, time.time())
+                if ml.roots(config) and (manual or (config.media_auto and due)):
+                    if manual:
+                        self.store.set_meta("media_rescan", "0")
+                    resume = bool(retry_at) and not manual
+                    self._media_pass(first_pass=resume)
+                    backlog = self.store.media_counts()
+                    retry_at = time.time() + 5 if backlog["new"] or backlog["proxies_pending"] else 0
             except Exception as exc:  # noqa: BLE001 - the indexer must never die
                 self._media_report_idle(error=str(exc))
-            backlog = self.store.media_counts()
-            pause = 5 if backlog["new"] or backlog["proxies_pending"] else max(30, self.config.media_interval)
-            for _ in range(pause // 5):
-                if self.store.get_meta("media_rescan") == "1":
-                    self.store.set_meta("media_rescan", "0")
-                    break
-                time.sleep(5)
+                retry_at = time.time() + max(30, self.config.media_interval)
+            time.sleep(5)
 
     # the indexer as a row in Tasks (not a queued build: it's always on) ------------
     MEDIA_KEY = "_media/INDEX"
@@ -705,7 +718,7 @@ class Engine:
                 faces.recompute_person(self.store, pid)
 
     def faces_status(self, workspace: str | None) -> dict:
-        return faces.status(self.config, self.store, workspace or "default")
+        return faces.status(settings.effective(self.config, self.store), self.store, workspace or "default")
 
     def persons(self, workspace: str | None) -> list[dict]:
         return faces.persons(self.store, workspace or "default")

@@ -1,8 +1,9 @@
 const archiveOnly = !!window.archiveOnly;
+document.getElementById('settingsNav').hidden = !window.localSettings;
 const homeSection = archiveOnly ? 'szukaj' : 'pulpit';
 if (archiveOnly) {
   const nav = document.querySelector('nav ul');
-  for (const section of ['szukaj', 'timeline', 'osoby', 'films', 'media', 'zadania', 'logi', 'info']) {
+  for (const section of ['szukaj', 'timeline', 'osoby', 'films', 'media', 'zadania', 'logi', 'settings', 'info']) {
     nav.append(document.querySelector('a[href="#' + section + '"]').closest('li'));
   }
 }
@@ -2425,11 +2426,11 @@ $('#workspaceAdd').onclick = async () => {
 };
 
 // ============ hash router: one section at a time, deep-linkable ============
-const SECTIONS = ['films', 'details', 'pulpit', 'zadania', 'kasety', 'media', 'duplikaty', 'timeline', 'osoby', 'szukaj', 'logi', 'info'];
+const SECTIONS = ['films', 'details', 'pulpit', 'zadania', 'kasety', 'media', 'duplikaty', 'timeline', 'osoby', 'szukaj', 'logi', 'settings', 'info'];
 
 function currentRoute() {
   const parts = location.hash.replace(/^#/, '').split('/').map(decodeURIComponent);
-  const hidden = archiveOnly && ['pulpit', 'kasety', 'duplikaty'].includes(parts[0]);
+  const hidden = (parts[0] === 'settings' && !window.localSettings) || archiveOnly && ['pulpit', 'kasety', 'duplikaty'].includes(parts[0]);
   const section = !hidden && SECTIONS.includes(parts[0]) ? parts[0] : homeSection;
   const r = { section, tape: null, scene: null, year: null, month: null, person: null, album: null };
   if (section === 'details' && /^\d+$/.test(parts[1])) r.mediaId = +parts[1];
@@ -2506,6 +2507,7 @@ function applyRoute() {
     if (r.section === 'duplikaty') loaded = loadDuplicates(false);
     if (r.section === 'osoby') { if (!r.person) { people.person = null; people.merging = false; } loaded = loadPeople(false); }
     if (r.section === 'media') { mediaState.items = []; $('#mediaView').innerHTML = `<p class="text-theme-sm text-gray-400">${L('loading')}</p>`; loaded = loadMedia(true); }
+    if (r.section === 'settings') loaded = openSettings();
     if (r.section === 'films') loaded = startFilms(null);
     if (r.section === 'szukaj') loaded = openSearch();
     scroller?.scrollTo({ top: 0 });

@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
+from . import settings
 from .config import Config
 from .engine import Engine
 
@@ -114,13 +115,20 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/ui.js":
                 # Also works when a reverse proxy serves the HTML directly.
-                data = f"window.archiveOnly = {json.dumps(CONFIG.archive_only)};".encode()
+                config = settings.effective(CONFIG, ENGINE.store) if ENGINE else CONFIG
+                data = f"window.archiveOnly = {json.dumps(config.archive_only)};".encode()
+                if settings.local_access(CONFIG, getattr(self, "headers", {})):
+                    data += b"window.localSettings = true;"
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/javascript")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 return self.wfile.write(data)
+            if path == "/api/settings":
+                if not settings.local_access(CONFIG, self.headers):
+                    return self.json({"error": "Local settings are disabled."}, 403)
+                return self.json(settings.describe(CONFIG, ENGINE.store))
             if path == "/api/archive/status":
                 modes = {"memory", "media", "faces", "vision", "basket"}
                 builds = [b for b in ENGINE.store.list_builds()
@@ -318,6 +326,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         try:
+            if path == "/api/settings":
+                if (not settings.local_access(CONFIG, self.headers)
+                        or self.headers.get("X-MemoryLens-Settings") != "1"
+                        or self.headers.get_content_type() != "application/json"):
+                    return self.json({"error": "Local settings request denied."}, 403)
+                if not 0 < int(self.headers.get("Content-Length", "0")) <= 4096:
+                    return self.json({"error": "Invalid settings request size."}, 400)
+                try:
+                    return self.json(settings.update(CONFIG, ENGINE.store, self.body()))
+                except RuntimeError as exc:
+                    return self.json({"error": str(exc)}, 409)
             if path in {"/api/tape/play", "/api/tape/stop", "/api/tape/rewind"}:
                 if not CONFIG.allow_fcp:
                     return self.json({"error": "AV/C control is disabled in DCR-PC2E compatibility mode. "
