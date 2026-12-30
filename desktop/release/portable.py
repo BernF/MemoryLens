@@ -58,13 +58,18 @@ def package(target, app, service, media, output, profiles):
         root.mkdir()
         if mac:
             dest = root / "MemoryLens.app"
-            shutil.copytree(app, dest, symlinks=True)
+            subprocess.run(["ditto", "--norsrc", "--noextattr", app, dest], check=True)
             shell = dest / "Contents/MacOS/memorylens-desktop"
         else:
             shell = root / "MemoryLens.exe"
             shutil.copyfile(app, shell)
         runtime = shell.parent / "personal"
-        shutil.copytree(service, runtime, symlinks=True)
+        if mac:
+            runtime = dest / "Contents/Resources/personal"
+            subprocess.run(["ditto", "--norsrc", "--noextattr", service, runtime], check=True)
+            (shell.parent / "personal").symlink_to("../Resources/personal")
+        else:
+            shutil.copytree(service, runtime, symlinks=True)
         architecture(shell, target)
         architecture(runtime / ("personal" if mac else "personal.exe"), target)
         for tool in (media / "tools").iterdir():
@@ -89,6 +94,8 @@ def package(target, app, service, media, output, profiles):
             encoding="utf-8")
         inspect(root, profiles)
         if mac:
+            subprocess.run(["codesign", "-f", "-s", "-", "--timestamp=none", dest], check=True)
+            subprocess.run(["codesign", "--verify", "--deep", "--strict", dest], check=True)
             subprocess.run(["ditto", "-c", "-k", "--norsrc", "--noextattr", "--keepParent",
                             root, work / name], check=True)
         else:
