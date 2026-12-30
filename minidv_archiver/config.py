@@ -130,7 +130,7 @@ class Config:
     # Photos & videos from cameras/phones: comma-separated
     # folders as the containers see them, read-only (nothing there is written).
     # Empty = the tab stays empty. Indexed every MINIDV_MEDIA_INTERVAL seconds.
-    media_dirs: str = os.getenv("MINIDV_MEDIA_DIRS", "")
+    media_dirs: str | tuple[str, ...] = os.getenv("MINIDV_MEDIA_DIRS", "")
     media_workspace: str = os.getenv("MINIDV_MEDIA_WORKSPACE", "default")
     media_remove_missing: bool = os.getenv("MINIDV_MEDIA_REMOVE_MISSING", "1") == "1"
     media_auto: bool = os.getenv("MINIDV_MEDIA_AUTO", "1") == "1"
@@ -177,6 +177,8 @@ class Config:
 
     # Presentation only. Keep capture and existing library data intact.
     archive_only: bool = os.getenv("MEMORYLENS_ARCHIVE_ONLY", "").lower() in ("1", "true", "yes", "on")
+
+    runtime: str = "server"
 
     @property
     def tapes(self) -> Path:

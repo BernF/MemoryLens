@@ -3,6 +3,8 @@ from dataclasses import replace
 from datetime import datetime
 import re
 
+from .runtime import source_paths
+
 
 FIELDS = ("archive_only", "media_auto", "media_interval", "media_remove_missing",
           "faces_enabled", "faces_protect_named", "faces_scan_at", "faces_performance")
@@ -25,9 +27,10 @@ def effective(config, store):
 def describe(config, store):
     state = store.preferences()
     defaults = {key: getattr(config, key) for key in FIELDS}
+    paths = source_paths(config.media_dirs)
     return {"revision": state["revision"], "defaults": defaults,
             "values": {**defaults, **state["overrides"]},
-            "libraries": [path.strip() for path in config.media_dirs.split(",") if path.strip()],
+            "libraries": list(paths) if isinstance(config.media_dirs, tuple) else [p.strip() for p in paths],
             "timezone": config.default_recording_tz, "last_scan": store.get_meta("media_scanned_at")}
 
 

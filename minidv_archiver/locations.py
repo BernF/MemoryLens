@@ -2,6 +2,8 @@
 import os
 from pathlib import Path
 
+from .runtime import source_paths
+
 
 class Locations:
     def __init__(self, db, configured=None, *, verify=True):
@@ -11,7 +13,7 @@ class Locations:
             return
         if configured is None:
             configured = os.getenv("MINIDV_MEDIA_DIRS", "")
-        roots = [str(Path(r)) for r in configured.split(",") if r.strip()]
+        roots = [str(Path(r)) for r in source_paths(configured)]
         for key, old, root in db.execute("SELECT id,legacy_root,root FROM media_roots"):
             self.current[old] = root
             self.legacy[root] = (key, old)

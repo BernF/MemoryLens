@@ -30,6 +30,8 @@ from itertools import chain
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from .runtime import source_paths
+
 from .media import max_plausible_year
 
 MEDIA_TAPE = "@media"
@@ -60,7 +62,7 @@ _NAME_DT = re.compile(
 
 
 def roots(config) -> list[Path]:
-    return [Path(p) for p in (config.media_dirs or "").split(",") if p.strip()]
+    return [Path(p) for p in source_paths(config.media_dirs)]
 
 
 def kind_of(path: Path) -> str | None:

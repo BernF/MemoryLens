@@ -196,7 +196,7 @@ def now() -> str:
 
 
 class JobStore:
-    def __init__(self, path: Path | str, *, protect_named: bool = False):
+    def __init__(self, path: Path | str, *, protect_named: bool = False, sources=None):
         self._protect_named = protect_named
         self.path = str(path)
         self._lock = threading.RLock()
@@ -214,7 +214,7 @@ class JobStore:
                     if col not in have:
                         self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
 
-            self.locations = Locations(self._conn)
+            self.locations = Locations(self._conn, sources)
 
     # ---- low-level -------------------------------------------------------
     def close(self) -> None:
