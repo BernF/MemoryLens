@@ -939,6 +939,8 @@ def video_path(config, row: dict) -> Path | None:
         return None
     if row.get("playable"):
         return Path(row["path"])
+    if getattr(config, "outputs", None) is not None:
+        return config.outputs.proxy(row["id"]) if row.get("proxy") == 1 else None
     p = derived(config, "proxy", row["id"], ".mp4")
     return p if row.get("proxy") == 1 and p.exists() else None
 

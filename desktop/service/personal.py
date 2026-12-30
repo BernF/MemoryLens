@@ -41,6 +41,7 @@ def main():
     server.CONFIG = config
     from folders import Folders
     folders = Folders(server.build_engine('api'))
+    threading.Thread(target=folders.outputs.film_worker, args=(folders.engine,), daemon=True).start()
     with server.ArchiveServer((config.bind, 0), desktop.DesktopHandler) as http:
         port = http.server_port
         http.library = identity

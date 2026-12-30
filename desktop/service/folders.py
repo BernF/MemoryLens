@@ -1,5 +1,7 @@
 """Personal folder selection is available only through the parent process pipe."""
 import os
+from dataclasses import replace
+from outputs import Outputs
 from pathlib import Path
 from threading import Thread
 from uuid import uuid4
@@ -12,12 +14,14 @@ class Folders:
         self.engine = engine
         self.store = engine.store
         self.config = runtime.personal_config(list(libraries.active_rules(self.store)))
+        self.outputs = Outputs(self.store, self.config.storage)
         self.activate(self.config)
         self.selection = None
         self.job = {"stage": "idle"}
 
     def activate(self, config):
-        server.CONFIG = self.engine.config = self.config = config
+        self.outputs.config = config
+        server.CONFIG = self.engine.config = self.config = replace(config, outputs=self.outputs)
 
     def selected(self, key):
         if not self.selection or key != self.selection[0]:
@@ -27,9 +31,16 @@ class Folders:
     def request(self, data):
         action = data["action"]
         if action == "status":
-            return {"folders": list(self.config.media_dirs), "job": self.job}
+            return {"folders": list(self.config.media_dirs), "job": self.job,
+                    "outputs": self.outputs.status()}
         if self.job["stage"] in ("previewing", "importing"):
             raise ValueError("Wait for the current operation to finish.")
+        if action in ("films", "copies"):
+            self.outputs.choose(action, data["path"], self.config.media_dirs)
+            return self.request({"action": "status"})
+        if action in ("convert", "skip"):
+            self.outputs.decide(data.get("key"), action == "skip")
+            return self.request({"action": "status"})
         if action == "select":
             path = Path(data["path"])
             if path.is_symlink() or media._reparse(path.lstat()) or not path.is_dir():
@@ -37,6 +48,7 @@ class Folders:
             root = path.resolve(strict=True)
             if root != path:
                 raise ValueError("Choose the original location directly.")
+            self.outputs.check_source(root)
             saved = libraries.active_rules(self.store)
             if str(root) not in saved:
                 runtime.personal_config([*saved, root])
@@ -77,12 +89,14 @@ class Folders:
                     raise OSError("Incomplete preview")
                 self.job = {"stage": "preview", "counts": result}
                 return
+            self.outputs.check_source(root)
             if not root.is_dir() or root.resolve(strict=True) != root:
                 raise OSError("Disconnected")
             self.store.save_library(str(root), libraries.state(self.store)["revision"], self.rule)
             self.activate(config)
             result = media.scan(config, self.store, only=str(root))
-            media.process_pending(config, self.store)
+            media.process_pending(self.config, self.store)
+            self.outputs.offer(root, self.rule)
             self.job = {"stage": "done", "added": result["added"]}
         except Exception:
             self.job = {"stage": "error", "error": "Check the source for missing or changed files and preview again."}

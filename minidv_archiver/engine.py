@@ -575,9 +575,13 @@ class Engine:
                 raise RuntimeError("Too few matching videos and photos in the selected period")
             years = sorted({c["date"][:4] for c in items if c.get("date")})
             subtitle = (f"{years[0]}–{years[-1]}" if len(years) > 1 else years[0]) if years else ""
-            out_dir = self.config.storage / "memories"
-            out_dir.mkdir(parents=True, exist_ok=True)
-            out = out_dir / f"{mid}-{int(time.time())}.mp4"
+            if getattr(self.config, "outputs", None) is not None:
+                out_dir = self.config.outputs.films()
+            else:
+                out_dir = self.config.storage / "memories"
+                out_dir.mkdir(parents=True, exist_ok=True)
+            suffix = uuid.uuid4().hex if getattr(self.config, "outputs", None) else int(time.time())
+            out = out_dir / f"{mid}-{suffix}.mp4"
 
             def progress(f: float) -> None:
                 on_progress(f)

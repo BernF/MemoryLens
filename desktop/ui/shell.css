@@ -57,3 +57,7 @@ dialog button { color: #4863ec; }
 dialog textarea { width: 100%; font: inherit; font-size: 14px; padding: 8px; margin-top: 6px;
   color: inherit; background: transparent; border-radius: 8px; border: 1px solid var(--edge); }
 #pick, #import, #preview { background: #4459eb; color: white; padding: 10px 16px; border-radius: 10px; }
+dialog hr { border: 0; border-top: 1px solid var(--edge); margin: 16px 0; }
+#convert { background: #4459eb; color: white; padding: 10px 16px; }
+#copyPath, #filmPath { margin-bottom: 0; }
+#estimate { color: inherit; }

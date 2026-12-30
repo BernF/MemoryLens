@@ -133,9 +133,23 @@ initialize();
 
 const dialog = $('#sources');
 const report = $('#report');
-let selection, poll;
+let selection, poll, batch;
+function outputs(data) {
+  batch = data.batch;
+  $('#filmPath').textContent = data.film_message || 'Films · ' + (data.films || 'Local application storage');
+  $('#copyPath').textContent = 'Playback copies · ' + (data.copies || 'Local application storage');
+  $('#offer').hidden = !batch;
+  $('#conversion').textContent = data.busy ? 'Creating playback copies…' : data.message;
+  if (batch) {
+    const mb = Math.ceil(batch.estimate / 1000000);
+    $('#estimate').textContent = `${batch.count} videos need conversion. Allow about ${mb.toLocaleString()} MB for this batch. Actual size varies. Originals stay unchanged.`;
+    $('#convert').textContent = data.approved ? 'Resume approved batch' : 'Create playback copies';
+    $('#skip').textContent = data.approved ? 'Skip remaining videos' : 'Skip batch';
+  }
+  if (data.busy) poll = setTimeout(() => manage('status'), 1000);
+}
 function lockFolders(busy) {
-  for (const id of ['pick', 'exclude', 'preview', 'import']) $('#' + id).disabled = busy;
+  for (const id of ['pick', 'exclude', 'preview', 'import', 'films', 'copies', 'convert', 'skip']) $('#' + id).disabled = busy;
 }
 async function manage(action) {
   clearTimeout(poll);
@@ -144,7 +158,8 @@ async function manage(action) {
   $('#import').hidden = true;
   try {
     const exclude = $('#exclude').value.split('\n').map(line => line.trim()).filter(Boolean);
-    const reply = await invoke('folders', {action, key: selection?.key, exclude});
+    const key = ['convert', 'skip'].includes(action) ? batch?.id : selection?.key;
+    const reply = await invoke('folders', {action, key, exclude});
     if (!dialog.open || !reply) return;
     if (reply.error) throw new Error(reply.error);
     if (action === 'select') {
@@ -155,6 +170,7 @@ async function manage(action) {
       report.textContent = 'Connected. Preview before importing. Existing catalog items are kept.';
       return;
     }
+    if (reply.outputs) outputs(reply.outputs);
     if (action === 'status') {
       $('#roots').replaceChildren(...reply.folders.map(path => {
         const item = document.createElement('li');
@@ -196,4 +212,7 @@ dialog.onclose = () => {
 $('#exclude').oninput = () => { $('#import').hidden = true; report.textContent = 'Preview changes before importing.'; };
 for (const [button, action] of [['pick','select'], ['preview','preview'], ['import','import']]) {
   $('#' + button).onclick = () => manage(action);
+}
+for (const action of ['films', 'copies', 'convert', 'skip']) {
+  $('#' + action).onclick = () => manage(action);
 }

@@ -153,3 +153,21 @@ if the scan detects missing or changed originals.
 Run `python tests/folders.py` on a local package to exercise the flow with
 synthetic folders. Separately verify any target network share, including
 its disconnected state, before relying on it.
+
+### Storage and conversion
+
+Use **Library folders** to choose separate destinations for films and
+playback copies. The catalog stays in local app data. The service creates
+a dedicated subdirectory with a unique marker under each chosen folder.
+Keep that marker in place. Existing copies keep their previous locations.
+
+Importing thumbnails does not authorize video conversion. For each batch
+of incompatible videos, review the count and estimated space before
+selecting **Create playback copies** or **Skip batch**. The estimate uses
+the greater of source size or a duration-based allowance for each item.
+It is approximate because output bitrate varies with the footage.
+
+If storage disconnects, reconnect it before resuming the approved batch.
+Completed items stay recorded. Pending film renders wait for their selected
+destination. Originals are never moved. Run `python tests/outputs.py` for
+a local exercise using a generated video and a simulated drive replacement.
