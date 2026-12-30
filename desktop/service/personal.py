@@ -1,4 +1,5 @@
 """Private child process for the desktop application. stdin is its lifetime."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -38,18 +39,28 @@ def main():
             file.write(uuid.uuid4().hex)
     identity = uuid.UUID(hex=marker.read_text(encoding='ascii')).hex
     server.CONFIG = config
-    server.build_engine('api')
+    from folders import Folders
+    folders = Folders(server.build_engine('api'))
     with server.ArchiveServer((config.bind, 0), desktop.DesktopHandler) as http:
         port = http.server_port
         http.library = identity
         http.allow_dates = True
         http.desktop_host = f'127.0.0.1:{port}'
         print(f'{port} {identity}', flush=True)
-        sys.stdout = sys.stderr
+        pipe, sys.stdout = sys.stdout, sys.stderr
 
         def watch_parent():
-            sys.stdin.buffer.read()
-            http.shutdown()
+            try:
+                for raw in sys.stdin.buffer:
+                    try:
+                        reply = folders.request(json.loads(raw))
+                    except (ValueError, RuntimeError) as exc:
+                        reply = {"error": str(exc)}
+                    except Exception:
+                        reply = {"error": "Folder unavailable. Check access and reconnect."}
+                    print(json.dumps(reply), file=pipe, flush=True)
+            finally:
+                http.shutdown()
 
         threading.Thread(target=watch_parent, daemon=True).start()
         http.serve_forever(poll_interval=0.25)

@@ -545,7 +545,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             return self.json({"error": "not found"}, 404)
         # originals are only ever served from inside the configured media folders
-        inside = lambda p: any(str(p.resolve()).startswith(str(r.resolve()) + "/") for r in ml.roots(CONFIG))  # noqa: E731
+        inside = lambda p: any(r.resolve() in p.resolve().parents for r in ml.roots(CONFIG))  # noqa: E731
         if target is None or not target.is_file() or (
                 target.is_relative_to(CONFIG.storage) is False and not inside(target)):
             return self.json({"error": "not found"}, 404)

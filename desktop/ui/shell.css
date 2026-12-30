@@ -45,3 +45,15 @@ iframe { display: block; border: 0; width: 100%; height: calc(100vh - 36px); }
 .option span { color: var(--muted); font-size: 14px; font-weight: 400; }
 .option:hover, .option:focus-visible { border-color: #738bff; background: #516bff0c; }
 #back { margin: 14px 12px 0 0; padding: 4px 0; }
+#manage { margin-left: auto; margin-right: 12px; }
+dialog {
+  width: min(550px, 90vw); background: var(--surface); color: inherit; padding: 26px;
+  border-radius: 16px; border: 1px solid var(--edge); overflow-wrap: anywhere;
+}
+dialog::backdrop { background: #08102288; }
+dialog header { justify-content: space-between; }
+dialog p, dialog ul, dialog label, dialog button { font-size: 14px; margin: 12px 0; }
+dialog button { color: #4863ec; }
+dialog textarea { width: 100%; font: inherit; font-size: 14px; padding: 8px; margin-top: 6px;
+  color: inherit; background: transparent; border-radius: 8px; border: 1px solid var(--edge); }
+#pick, #import, #preview { background: #4459eb; color: white; padding: 10px 16px; border-radius: 10px; }
