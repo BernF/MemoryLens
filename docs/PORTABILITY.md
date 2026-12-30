@@ -69,7 +69,10 @@ application storage. Preserve timestamps and filenames when copying.
    copies in full. It may take hours. Keep the output private. Review the
    source, destination, count and all reported IDs. Additional destination
    files are outside this comparison and may be discovered later.
-3. Missing, changed, inaccessible, ambiguous and virtual files block the
+3. Case and Unicode variants appear under `verified_pairs` when both trees
+   preserve the exact path components, independent file identities and matching
+   contents. Aliases, unknown identities and collapsed names block confirmation.
+   Missing, changed, inaccessible, ambiguous and virtual files block the
    operation. Never rename or discard a collision automatically. Restore
    access to the original before proceeding. An empty folder is insufficient.
 4. Only after approval, repeat with `--confirm TOKEN` from the report.

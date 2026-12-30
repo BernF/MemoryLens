@@ -17,6 +17,15 @@ from .portability import portable_key
 
 def digest(root, relative, size, mtime, listings):
     folder, _, name = relative.rpartition("/")
+    # A case-insensitive mount may silently redirect an ancestor as well.
+    parent = ""
+    for part in folder.split("/") if folder else ():
+        if (root, parent) not in listings:
+            with directory(root, parent) as fd:
+                listings[root, parent] = set(os.listdir(fd))
+        if part not in listings[root, parent]:
+            raise ValueError("missing exact folder")
+        parent = f"{parent}/{part}" if parent else part
     with directory(root, folder) as fd:
         if (root, folder) not in listings:
             listings[root, folder] = set(os.listdir(fd))
@@ -33,7 +42,7 @@ def digest(root, relative, size, mtime, listings):
                 h.update(block)
             if stream.tell() != size or os.fstat(handle).st_mtime_ns != info.st_mtime_ns:
                 raise ValueError("changed during verification")
-            return h.hexdigest()
+            return h.hexdigest(), (info.st_dev, info.st_ino)
 
 
 def preview(db, configured, key, destination):
@@ -51,7 +60,7 @@ def preview(db, configured, key, destination):
     if db.execute("SELECT 1 FROM meta WHERE k='media_library_rescan' AND v!=''").fetchone():
         raise ValueError("Finish queued discovery before relocating.")
     report = dict(library=key, source=str(source), destination=destination, checked=0,
-                  conflicts=[], problems=[])
+                  conflicts=[], verified_pairs=[], problems=[])
     h = hashlib.sha256()
     h.update(repr((key, str(source), destination, tuple(rules or ()), sorted(bindings.legacy.items()))).encode())
     names = {}
@@ -60,13 +69,21 @@ def preview(db, configured, key, destination):
             FROM media_locations l JOIN media m ON m.id=l.media_id
             WHERE l.library_id=? ORDER BY m.id""", (key,)):
         folded = portable_key(rel)
-        if folded in names:
-            report["conflicts"].append([names[folded], mid])
-        names[folded] = mid
         try:
-            original = digest(source, rel, size, mtime, listings)
-            if original != digest(dest, rel, size, mtime, listings):
+            original, src_id = digest(source, rel, size, mtime, listings)
+            copied, dst_id = digest(dest, rel, size, mtime, listings)
+            if original != copied:
                 raise ValueError("different contents")
+            group = names.setdefault(folded, [])
+            for previous, src, dst in group:
+                # Two names for the same file (including hard links) do not
+                # demonstrate that the destination preserves both originals.
+                if (not all(i[1] for i in (src, dst, src_id, dst_id))
+                        or src == src_id or dst == dst_id):
+                    report["conflicts"].append([previous, mid])
+                else:
+                    report["verified_pairs"].append([previous, mid])
+            group.append((mid, src_id, dst_id))
         except (OSError, ValueError, TypeError) as exc:
             report["problems"].append([mid, str(exc)])
             continue
