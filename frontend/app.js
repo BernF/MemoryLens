@@ -1164,6 +1164,7 @@ function personTile(p) {
   </button>`;
 }
 function selectBar() {
+  if (window.libraryMode === 'viewer') return '';
   if (!people.selecting)
     return `<div class="mb-3"><button id="peopleSelect" class="${BTN}">${L('people.select')}</button></div>`;
   const n = people.sel.size;
@@ -1346,7 +1347,7 @@ function renderPerson() {
       <div class="min-w-0">
         <h3 class="truncate text-xl font-semibold ${p.name ? 'text-gray-800 dark:text-white/90' : 'text-gray-400'}">${p.name ? esc(p.name) : L('people.unnamed')}</h3>
         <div class="text-theme-xs text-gray-500 dark:text-gray-400">${nRec(p.scenes.length)}</div>
-        ${p.suggest ? `<div class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-brand-500/40 bg-brand-50/60 px-3 py-1.5 text-theme-sm dark:bg-brand-500/[0.08]">
+        ${p.suggest && window.libraryMode !== 'viewer' ? `<div class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-brand-500/40 bg-brand-50/60 px-3 py-1.5 text-theme-sm dark:bg-brand-500/[0.08]">
           ${L('people.sugIs')} ${avatar(p.suggest.cover, 'h-7 w-7')} <b class="text-gray-800 dark:text-white/90">${esc(p.suggest.name)}</b>?
           <button data-membership="${p.membership}" data-sugg-yes="${p.id}:${p.suggest.id}" class="${BTN_PRIMARY}">${L('people.sugYes')}</button>
           <button data-sugg-no="${p.id}:${p.suggest.id}" class="${BTN}">${L('people.notThis')}</button>
@@ -1380,7 +1381,7 @@ function renderPerson() {
   view.innerHTML = header + `
     <div id="personTl" class="mt-6"></div>
     <h4 class="mb-2 mt-6 text-theme-sm font-semibold text-gray-700 dark:text-gray-200">${L('people.faces', { n: p.tracks.length })}</h4>
-    <p class="mb-2 text-theme-xs text-gray-400">${L('people.facesHint')}</p>
+    <p class="mb-2 text-theme-xs text-gray-400">${window.libraryMode === 'viewer' ? 'Choose a face to open the photo or video.' : L('people.facesHint')}</p>
     <div class="flex flex-wrap gap-2">${[...p.tracks].sort((a, b) =>          // oldest first; undated last
       `${a.date || '9999'}${a.time || ''}${String(a.first).padStart(6, '0')}`.localeCompare(`${b.date || '9999'}${b.time || ''}${String(b.first).padStart(6, '0')}`)).map(t => `
       <div class="relative">
@@ -1931,7 +1932,7 @@ $('#peopleView').addEventListener('click', e => {
     const name = prompt(L('people.namePrompt'), p.name || '');
     if (name === null) return;
     const clash = name.trim() && (people.list || []).find(o => o.id !== p.id && (o.name || '').toLowerCase() === name.trim().toLowerCase());
-    if (clash && window.personalLibrary) return alert('That name already exists. Choose a different name.');
+    if (clash && (window.personalLibrary || window.libraryMode)) return alert('That name already exists. Choose a different name.');
     if (clash && !confirm(L('people.confirmSameName', { name: clash.name }))) return;
     personAction(async () => {
       const r = clash ? await approveMerge(p.id, p.membership, clash)
