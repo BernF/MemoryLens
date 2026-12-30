@@ -75,3 +75,10 @@ dialog hr { border: 0; border-top: 1px solid var(--edge); margin: 16px 0; }
 #editWarning, #stopSharing { color: #e15b50; }
 #networkStatus { white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
 #startSharing { background: #4459eb; color: white; padding: 10px 16px; }
+
+#trust { width: min(440px, 90vw); }
+#destination { color: inherit; font-weight: 600; user-select: text; }
+#trust div { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+#trust button { margin: 0; padding: 10px 16px; }
+#decline { color: inherit; border: 1px solid var(--edge); }
+#approve { color: white; background: #4459eb; }

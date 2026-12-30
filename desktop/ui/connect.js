@@ -17,6 +17,7 @@ function reset() {
   frame = null;
   $('main').hidden = false;
   $('aside').hidden = true;
+  $('#trust').close();
   $('#sources').close();
   $('#models').close();
   $('#network').close();
@@ -108,12 +109,29 @@ window.addEventListener('message', event => {
   }
   timer = setTimeout(() => fail('Connection lost. Retrying…', true), 18000);
 });
-$('form').onsubmit = e => {
+// Some native webviews silently decline JavaScript confirmation prompts.
+const trust = $('#trust');
+$('#decline').onclick = () => trust.close();
+$('#approve').onclick = () => trust.close('approve');
+function ask(title, destination, warning, action) {
+  if (trust.open) return Promise.resolve(false);
+  $('#trustTitle').textContent = title;
+  $('#destination').textContent = destination;
+  $('#warning').textContent = warning;
+  $('#approve').textContent = action;
+  trust.returnValue = '';
+  return new Promise(resolve => {
+    trust.addEventListener('close', () => resolve(trust.returnValue === 'approve'), {once: true});
+    trust.showModal();
+  });
+}
+$('form').onsubmit = async e => {
   e.preventDefault();
   const address = endpoint($('#address').value);
   if (!address) return fail('Check the library address.');
   if (!address.startsWith('http://127.0.0.1:') &&
-      !confirm('Connect to ' + address + '? Only connect to a trusted host. HTTP traffic is unencrypted.')) return;
+      !await ask('Connect to this library?', address,
+        'Only connect to a trusted host. HTTP traffic is unencrypted.', 'Connect')) return;
   $('#address').value = address;
   if (saved?.origin !== address) saved = null;
   personal = false;
@@ -342,7 +360,13 @@ $('#closeNetwork').onclick = () => network.close();
 $('#interface').onchange = e => { $('#startSharing').disabled = !e.target.value; };
 $('#editNetwork').onchange = e => { $('#editWarning').hidden = !e.target.checked; };
 $('#stopSharing').onclick = () => sharing('stopSharing');
-$('#startSharing').onclick = () => {
-  if ($('#editNetwork').checked && !confirm('Allow everyone on the selected network to edit the catalog?')) return;
-  sharing($('#editNetwork').checked ? 'shareEditor' : 'shareViewer');
+$('#startSharing').onclick = async () => {
+  const selected = $('#interface').value;
+  const edit = $('#editNetwork').checked;
+  if (edit && !await ask('Allow network editing?', selected,
+      'Anyone on this network can edit the catalog without signing in. HTTP traffic is unencrypted.',
+      'Allow editing')) return;
+  if (network.open && selected && selected === $('#interface').value) {
+    sharing(edit ? 'shareEditor' : 'shareViewer');
+  }
 };
