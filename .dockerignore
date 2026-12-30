@@ -50,3 +50,6 @@ tmp/
 **/*.log.*
 **/*.dv
 **/*.dv.zst
+
+# Desktop builds run separately from the server images.
+desktop/
