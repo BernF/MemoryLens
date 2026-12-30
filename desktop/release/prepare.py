@@ -3,12 +3,31 @@ import argparse
 import hashlib
 from pathlib import Path
 from zipfile import ZipFile
+from tempfile import TemporaryDirectory
+import notices
+import privacy
 
 from portable import manifest, media_source
 import native_review
 
 
-def check(folder, target, filename):
+def inspect_payload(bundle, profiles):
+    private = privacy.markers(profiles)
+    with TemporaryDirectory() as temp:
+        for item in bundle.infolist():
+            name = Path(item.filename).name.lower()
+            privacy.check_name(name)
+            if item.is_dir() or (item.external_attr >> 16) & 0o170000 == 0o120000:
+                continue
+            if name in ("base_library.zip", "personal", "personal.exe"):
+                path = Path(temp) / name
+                path.write_bytes(bundle.read(item))
+                privacy.inspect_file(path, private)
+            else:
+                privacy.check(bundle.read(item), name, private)
+
+
+def check(folder, target, filename, profiles):
     app = folder / filename
     source = folder / (app.stem + "-media-source.zip")
     mac = target == "macos-arm64"
@@ -18,6 +37,16 @@ def check(folder, target, filename):
         for archive in (bundle, sources):
             if archive.testzip() or len(archive.namelist()) != len(set(archive.namelist())):
                 raise ValueError("Corrupt or duplicate ZIP entries")
+        notices.verify_archive(bundle, target)
+        for name in media_source.NOTICES:
+            if bundle.read("MemoryLens/Licenses/" + name) != sources.read(name):
+                raise ValueError("Media license mismatch")
+        if bundle.read("MemoryLens/Licenses/MemoryLens.txt") != (notices.HERE.parents[1] / "LICENSE").read_bytes():
+            raise ValueError("Application license mismatch")
+        readme = bundle.read("MemoryLens/README.txt").decode()
+        if any(text not in readme for text in (target, source.name, "Do not redistribute", manifest()["tag"])):
+            raise ValueError("Missing platform or source information")
+        inspect_payload(bundle, profiles)
         if not mac:
             native_review.check(bundle, target)
         bundle.getinfo(prefix + ("memorylens-desktop" if mac else "MemoryLens.exe"))
@@ -45,9 +74,9 @@ def check(folder, target, filename):
     return app, source
 
 
-def prepare(folder, tag):
+def prepare(folder, tag, profiles):
     info = manifest(tag=tag)
-    files = [asset for target, name in info["assets"].items() for asset in check(folder, target, name)]
+    files = [asset for target, name in info["assets"].items() for asset in check(folder, target, name, profiles)]
     if set(files) != set(folder.iterdir()) or any(p.is_symlink() for p in files):
         raise ValueError("Expected only three private previews and their matching media sources")
     sums = "".join(f"{media_source.digest(p)}  {p.name}\n" for p in sorted(files))
@@ -58,7 +87,8 @@ Private review draft. Distribution clearance pending.
 
 Browse a local library or join a trusted shared library. Analysis models
 download separately. Choose macos-arm64 for Apple Silicon or windows-arm64
-or windows-x64 for Windows 11 with WebView2. The media-source ZIP contains
+or windows-x64 for Windows 11 with WebView2 and the matching Visual C++
+runtime installed separately. The media-source ZIP contains
 the corresponding FFmpeg sources and build recipe.
 
 Verify SHA256SUMS before extraction. Extract the complete application ZIP
@@ -77,5 +107,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("tag")
+    parser.add_argument("--profile", action="append", default=[str(Path.home())])
     args = parser.parse_args()
-    prepare(args.folder, args.tag)
+    prepare(args.folder, args.tag, args.profile)

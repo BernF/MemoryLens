@@ -36,11 +36,7 @@ def inspect(root, profiles):
         if path.is_symlink():
             if path.readlink().is_absolute() or not path.resolve(strict=True).is_relative_to(root):
                 raise ValueError("Unsafe symlink")
-        if (name.startswith((".env", "opencv_videoio_ffmpeg", "libavcodec", "libx264"))
-                or name.endswith((".db", ".sqlite", ".sqlite3", ".pfx", ".p12", ".db-wal", ".db-shm",
-                                  ".log", ".onnx", ".safetensors", "model.bin", ".key"))
-                or name in ("av", "av.libs", "personal.id", ".ds_store")):
-            raise ValueError(f"Unexpected payload {name}")
+        privacy.check_name(name)
         if path.is_file() and not path.is_symlink():
             privacy.inspect_file(path, markers)
 

@@ -102,6 +102,14 @@ def write(audit, cache, target, service, output):
     packages = collect(load_report(audit, target, service), audit, cache)
     verify(packages, target)
     output.mkdir()
+    for texts in packages.values():
+        for sha, data in texts.items():
+            (output / (sha + ".txt")).write_bytes(data)
+    (output / "INDEX.txt").write_text(render(packages), encoding="utf8")
+    return len(packages)
+
+
+def render(packages):
     index = ["MemoryLens third-party notices", "",
              "Includes build dependencies for completeness. Inclusion does not imply runtime use.",
              "PyAV is a build dependency excluded from the packaged service.",
@@ -109,15 +117,34 @@ def write(audit, cache, target, service, output):
              "Packages and corresponding notice files", ""]
     for key, texts in sorted(packages.items()):
         index.append(key)
-        for sha, data in sorted(texts.items()):
+        for sha in sorted(texts):
             filename = sha + ".txt"
-            (output / filename).write_bytes(data)
             index.append("  " + filename)
         name = key.split("/")[1]
         if name in EXTRA or name in OBJC:
             index.append("  " + SOURCES[EXTRA.get(name) or OBJC[name]]["url"])
-    (output / "INDEX.txt").write_text("\n".join(index) + "\n", encoding="utf8")
-    return len(packages)
+    return "\n".join(index) + "\n"
+
+
+def verify_archive(bundle, target):
+    prefix = "MemoryLens/THIRD-PARTY-NOTICES/"
+    index = bundle.read(prefix + "INDEX.txt").decode("utf8")
+    packages = {}
+    key = None
+    for line in index.splitlines()[8:]:
+        if not line.startswith("  "):
+            key = line
+            packages[key] = set()
+        elif line.endswith(".txt") and not line.startswith("  https://"):
+            filename = line.strip()
+            data = bundle.read(prefix + filename)
+            sha = hashlib.sha256(data).hexdigest()
+            if filename != sha + ".txt" or not data.strip():
+                raise ValueError("Damaged notice file")
+            packages[key].add(sha)
+    verify(packages, target)
+    if index != render(packages):
+        raise ValueError("Unexpected notice index")
 
 
 if __name__ == "__main__":
