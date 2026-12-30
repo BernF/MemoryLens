@@ -70,3 +70,8 @@ dialog hr { border: 0; border-top: 1px solid var(--edge); margin: 16px 0; }
 
 #shared { margin-top: 18px; padding: 0; color: #667df6; }
 #location { overflow-wrap: anywhere; }
+#network label { display: block; }
+#interface { display: block; margin-top: 6px; width: 100%; padding: 9px; font: inherit; }
+#editWarning, #stopSharing { color: #e15b50; }
+#networkStatus { white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
+#startSharing { background: #4459eb; color: white; padding: 10px 16px; }

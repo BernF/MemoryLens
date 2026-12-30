@@ -47,7 +47,7 @@
       <button id="preview">Preview import</button>
     </section>
     <p role="status" id="report"></p>
-    <button id="import" hidden>Import into personal library</button>
+    <button id="import" hidden>Import into library</button>
     <hr>
     <strong>Generated files</strong>
     <p id="filmPath"></p>
@@ -69,7 +69,20 @@
     <progress id="modelProgress" hidden></progress>
     <p role="status" id="modelMessage"></p>
   </dialog>
-  <aside hidden><span role="status"></span><button id="manage" hidden>Library folders</button><button id="analysis" hidden>Analysis</button><button id="change">Change mode</button></aside>
+  <dialog id="network" aria-labelledby="networkTitle">
+    <header><span id="networkTitle">Local network sharing</span><button id="closeNetwork">Done</button></header>
+    <p>Use only a trusted private network. Anyone on the selected network can browse, download originals and create films without signing in. HTTP traffic is unencrypted.</p>
+    <section id="networkOptions">
+      <label>Private network<select id="interface"></select></label>
+      <label><input type="checkbox" id="editNetwork"> Allow editing from other computers</label>
+      <p id="editWarning" hidden>Anyone on this network can change names, merge or remove faces and delete films.</p>
+      <button id="startSharing" disabled>Start sharing</button>
+    </section>
+    <p role="status" id="networkStatus"></p>
+    <button id="stopSharing" hidden>Stop sharing</button>
+    <p>Keep this app open in Editor mode. Sharing stops when you change mode or quit.</p>
+  </dialog>
+  <aside hidden><span role="status"></span><button id="share" hidden>Share</button><button id="manage" hidden>Library folders</button><button id="analysis" hidden>Analysis</button><button id="change">Change mode</button></aside>
   <div id="library"></div>
 </body>
 </html>

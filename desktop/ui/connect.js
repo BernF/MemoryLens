@@ -19,6 +19,7 @@ function reset() {
   $('aside').hidden = true;
   $('#sources').close();
   $('#models').close();
+  $('#network').close();
   $('button[type=submit]').disabled = false;
   $('#forget').hidden = !saved && !expected;
 }
@@ -64,7 +65,7 @@ async function openPersonal() {
 function connect(address) {
   reset();
   origin = endpoint(address || $('#address').value);
-  if (!origin) return fail('Enter a private address such as http://127.0.0.1:8092.');
+  if (!origin) return fail('Enter a private IPv4 address and port shown by the host.');
   if (!personal) $('#address').value = origin;
   $('#viewer').disabled = $('#editor').disabled = $('#shared').disabled = true;
   $('#message').textContent = 'Checking your library…';
@@ -102,7 +103,7 @@ window.addEventListener('message', event => {
     } catch {}
     $('main').hidden = true;
     $('aside').hidden = frame.hidden = false;
-    $('#analysis').hidden = $('#manage').hidden = !personal || mode !== 'editor';
+    $('#share').hidden = $('#analysis').hidden = $('#manage').hidden = !personal || mode !== 'editor';
     $('aside span').textContent = (mode === 'editor' ? 'Editor' : 'Viewer') + ' · ' + (personal ? 'This computer' : origin);
   }
   timer = setTimeout(() => fail('Connection lost. Retrying…', true), 18000);
@@ -111,13 +112,18 @@ $('form').onsubmit = e => {
   e.preventDefault();
   const address = endpoint($('#address').value);
   if (!address) return fail('Check the library address.');
+  if (!address.startsWith('http://127.0.0.1:') &&
+      !confirm('Connect to ' + address + '? Only connect to a trusted host. HTTP traffic is unencrypted.')) return;
   $('#address').value = address;
   if (saved?.origin !== address) saved = null;
   personal = false;
   choose();
 };
-$('#change').onclick = () => {
-  if (personal) invoke('folders', {action:'mode', key:'viewer'}).catch(() => {});
+$('#change').onclick = async () => {
+  if (personal && mode === 'editor') {
+    try { await invoke('folders', {action:'mode', key:'viewer'}); }
+    catch { return alert('Could not confirm that sharing stopped. Quit the app to stop the host.'); }
+  }
   choose();
 };
 $('#back').onclick = () => {
@@ -297,3 +303,46 @@ async function analysis(action = 'models', key = null) {
 $('#analysis').onclick = () => { models.showModal(); analysis(); };
 $('#dismiss').onclick = () => models.close();
 models.onclose = () => clearTimeout(modelTimer);
+
+const network = $('#network');
+let networkTimer;
+async function sharing(action = 'networks') {
+  clearTimeout(networkTimer);
+  const start = $('#startSharing'), stop = $('#stopSharing'), list = $('#interface');
+  const status = $('#networkStatus');
+  start.disabled = stop.disabled = true;
+  try {
+    const state = await invoke('folders', {action, key: list.value});
+    if (state.error) throw Error(state.error);
+    $('#share').textContent = state.active ? 'Sharing on' : 'Share';
+    stop.hidden = !state.active;
+    $('#networkOptions').hidden = !!state.active;
+    if (state.active) {
+      status.textContent = (state.editing ? 'Editing enabled' : 'Viewer only') +
+        ' on ' + state.network + '. Open this address on another device or enter it in Change library.\n' + state.address;
+      if (network.open) networkTimer = setTimeout(() => sharing(), 4000);
+    } else {
+      if (action === 'stopSharing') return sharing();
+      list.replaceChildren(new Option('Select a private network', ''),
+        ...state.networks.map(name => new Option(name, name)));
+      $('#editNetwork').checked = false;
+      $('#editWarning').hidden = true;
+      status.textContent = state.networks.length ? 'Sharing is off.' : 'No private IPv4 network available.';
+    }
+  } catch (error) {
+    status.textContent = error.message || String(error);
+  } finally {
+    start.disabled = !list.value;
+    stop.disabled = false;
+  }
+}
+network.onclose = () => clearTimeout(networkTimer);
+$('#share').onclick = () => { network.showModal(); sharing(); };
+$('#closeNetwork').onclick = () => network.close();
+$('#interface').onchange = e => { $('#startSharing').disabled = !e.target.value; };
+$('#editNetwork').onchange = e => { $('#editWarning').hidden = !e.target.checked; };
+$('#stopSharing').onclick = () => sharing('stopSharing');
+$('#startSharing').onclick = () => {
+  if ($('#editNetwork').checked && !confirm('Allow everyone on the selected network to edit the catalog?')) return;
+  sharing($('#editNetwork').checked ? 'shareEditor' : 'shareViewer');
+};
