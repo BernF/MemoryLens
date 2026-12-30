@@ -1,5 +1,7 @@
 import { endpoint, identify } from './protocol.mjs';
 
+import { downloadNotice } from './models.mjs';
+
 const $ = selector => document.querySelector(selector);
 const key = 'memorylens.connection.v1';
 let mode, saved, frame, origin, timer, retry, expected;
@@ -288,12 +290,19 @@ async function analysis(action = 'models', key = null) {
       const button = document.createElement('button');
       button.disabled = Boolean(state.task);
       button.textContent = pack.installed ? (state.paused && state.kind === kind ? 'Resume' : 'Run analysis') : 'Download';
-      button.onclick = () => analysis(pack.installed ? 'analyze' : 'install', kind);
+      const install = async () => {
+        const [source, warning] = downloadNotice(kind, pack.size);
+        if (await ask(modelLabels[kind], source, warning,
+          pack.installed ? 'Verify and repair' : 'Download')) {
+          await analysis('install', kind);
+        }
+      };
+      button.onclick = pack.installed ? () => analysis('analyze', kind) : install;
       row.append(button);
       if (pack.installed && state.kind === kind && state.message.includes('interrupted')) {
         const repair = document.createElement('button');
         repair.textContent = 'Verify and repair';
-        repair.onclick = () => analysis('install', kind);
+        repair.onclick = install;
         row.append(repair);
       }
       rows.push(row);

@@ -13,3 +13,17 @@ for (const ip of ['10.0.2.3', '192.168.1.7', '172.16.1.1', '172.31.255.4'])
 for (const ip of ['10.1', '10.1.2.256', '10.00.0.1', '172.32.1.1', '172.15.1.1',
   '192.169.0.1', '169.254.3.1', '0.0.0.0', '127.0.0.2', '8.8.8.8', '10.1.2.3@example.org'])
   assert.equal(endpoint('http://' + ip + ':8093'), null);
+
+import { downloadNotice } from '../ui/models.mjs';
+for (const [kind, host, terms] of [
+  ['faces', 'github.com', /MIT.*Apache/],
+  ['visual', 'huggingface.co/immich-app', /no license/],
+  ['speech', 'huggingface.co/dropbox-dash', /MIT/]
+]) {
+  const [source, warning] = downloadNotice(kind, 39000001);
+  assert.ok(source.startsWith(host));
+  assert.ok(source.endsWith('40 MB'));
+  assert.match(warning, terms);
+  assert.match(warning, /IP address/);
+}
+assert.throws(() => downloadNotice('unknown', 100));
