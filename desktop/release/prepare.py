@@ -1,0 +1,77 @@
+"""Produce local prerelease review files. Never create a tag or upload assets."""
+import argparse
+import hashlib
+from pathlib import Path
+from zipfile import ZipFile
+
+from portable import manifest, media_source
+
+
+def check(folder, target, filename):
+    app = folder / filename
+    source = folder / (app.stem + "-media-source.zip")
+    mac = target == "macos-arm64"
+    prefix = "MemoryLens/" + ("MemoryLens.app/Contents/MacOS/" if mac else "")
+    with ZipFile(app) as bundle, ZipFile(source) as sources:
+        for archive in (bundle, sources):
+            if archive.testzip() or len(archive.namelist()) != len(set(archive.namelist())):
+                raise ValueError("Corrupt or duplicate ZIP entries")
+        bundle.getinfo(prefix + ("memorylens-desktop" if mac else "MemoryLens.exe"))
+        bundle.getinfo(prefix + "personal/personal" + ("" if mac else ".exe"))
+        if sources.read("BUILD.txt").decode().strip() != f"bash media-tools.sh {target} output":
+            raise ValueError("Mismatched source target")
+        if sources.read("media-tools.sh") != media_source.SCRIPT.read_bytes():
+            raise ValueError("Unexpected build script")
+        hashes = dict(line.split("  ")[::-1] for line in sources.read("BUILD-SHA256SUMS").decode().splitlines())
+        expected = {name.removeprefix("source/") for name in hashes if name.startswith("source/")}
+        if set(sources.namelist()) != expected | {"BUILD-SHA256SUMS"}:
+            raise ValueError("Incomplete source archive")
+        pinned = {line.split()[-1] for line in media_source.SCRIPT.read_text().splitlines()
+                  if line.startswith("fetch ")}
+        if {hashes["source/" + name] for name in expected if ".tar." in name} != pinned:
+            raise ValueError("Unrecognized media sources")
+        for name in sources.namelist():
+            if name != "BUILD-SHA256SUMS":
+                if hashlib.sha256(sources.read(name)).hexdigest() != hashes["source/" + name]:
+                    raise ValueError("Source checksum mismatch")
+        for tool in ("ffmpeg", "ffprobe"):
+            path = "tools/" + tool + ("" if mac else ".exe")
+            if hashlib.sha256(bundle.read(prefix + "personal/" + path)).hexdigest() != hashes[path]:
+                raise ValueError("Media tool checksum mismatch")
+    return app, source
+
+
+def prepare(folder, tag):
+    info = manifest(tag=tag)
+    files = [asset for target, name in info["assets"].items() for asset in check(folder, target, name)]
+    if set(files) != set(folder.iterdir()) or any(p.is_symlink() for p in files):
+        raise ValueError("Expected only three private previews and their matching media sources")
+    sums = "".join(f"{media_source.digest(p)}  {p.name}\n" for p in sorted(files))
+    (folder / "SHA256SUMS").write_text(sums, encoding="utf-8")
+    (folder / "RELEASE.md").write_text(f"""# MemoryLens {tag} preview
+
+Private review draft. Distribution clearance pending.
+
+Browse a local library or join a trusted shared library. Analysis models
+download separately. Choose macos-arm64 for Apple Silicon or windows-arm64
+or windows-x64 for Windows 11 with WebView2. The media-source ZIP contains
+the corresponding FFmpeg sources and build recipe.
+
+Verify SHA256SUMS before extraction. Extract the complete application ZIP
+to a local folder. Open MemoryLens.app or MemoryLens.exe. These unsigned
+builds may be blocked. Respect OS warnings. There is no installer or updater.
+
+To upgrade, finish active work, quit, back up the personal data folder and
+keep the previous build. Extract into a fresh folder. Launch one copy and
+confirm the expected library, names and settings before retiring the old
+folder. If recovery is needed, quit and restore both the saved data and
+matching app together. Never open a newer catalog with an older app.
+""", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("tag")
+    args = parser.parse_args()
+    prepare(args.folder, args.tag)
