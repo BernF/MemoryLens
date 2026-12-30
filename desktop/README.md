@@ -275,3 +275,13 @@ generated files. Never enable sharing on a real library for this check.
    and confirm the location is remembered, the mode is requested again and
    sharing is off. Verify the source hashes and remove only the disposable
    fixture when finished.
+
+### Portable preview versions
+
+Use the desktop Cargo package version for preview releases. The Python
+server package has its own version. For a new desktop version, update
+`Cargo.toml`, refresh the desktop lockfile with Cargo and match the version
+and visible window title in `tauri.conf.json`. From the repository root run
+`python3 desktop/preview.py --tag v0.1.0` with the intended tag (Python 3.11+).
+The command checks for mismatches and prints the prerelease metadata and
+expected ZIP filenames. It does not create a tag or publish files.
