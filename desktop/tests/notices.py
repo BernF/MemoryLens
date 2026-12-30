@@ -4,6 +4,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+import hashlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
 import notices
@@ -29,6 +31,21 @@ class Notices(unittest.TestCase):
     def test_lock(self):
         with self.assertRaisesRegex(ValueError, "unknown-1"):
             notices.verify({"python/unknown-1": {"abc": b"text"}}, "macos-arm64")
+
+    def test_final_notices(self):
+        prefix = "MemoryLens/THIRD-PARTY-NOTICES/"
+        data = b"sample"
+        sha = hashlib.sha256(data).hexdigest()
+        packages = {"python/example-1": {sha}}
+        files = {prefix + "INDEX.txt": notices.render(packages).encode(), prefix + sha + ".txt": data}
+        class Archive:
+            read = staticmethod(files.__getitem__)
+        with patch.object(notices, "verify") as verify:
+            notices.verify_archive(Archive, "windows-x64")
+            verify.assert_called_once_with(packages, "windows-x64")
+            files[prefix + sha + ".txt"] = b"changed"
+            with self.assertRaisesRegex(ValueError, "Damaged"):
+                notices.verify_archive(Archive, "windows-x64")
 
     def test_missing_or_unsafe(self):
         with tempfile.TemporaryDirectory() as folder:

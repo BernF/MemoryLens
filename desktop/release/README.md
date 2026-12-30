@@ -152,8 +152,10 @@ the warning. Never disable platform protections.
 
 1. Work from a reviewed revision and a new version. Run
    `python3 desktop/release/prepare.py /build/previews v0.1.0` with the
-   proposed tag. Start with only the six freshly built ZIPs. The command
-   checks the version, archive integrity and media pairings before writing
+   proposed tag. Repeat the packaging `--profile` arguments for every build
+   account. Start with only the six freshly built ZIPs. The command
+   checks the version, archive integrity, notices, privacy markers, Windows
+   binaries, platform notes and media pairings before writing
    SHA256SUMS and a private RELEASE.md draft. No tag or upload occurs.
 2. Run `shasum -a 256 -c SHA256SUMS` in the output folder. On Windows,
    compare `Get-FileHash -Algorithm SHA256` for the downloaded file with

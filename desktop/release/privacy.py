@@ -39,3 +39,11 @@ def inspect_file(path, private):
             payload = modules.extract(entry, raw=True)
             if payload:
                 check(payload, entry, private)
+
+
+def check_name(name):
+    if (name.startswith((".env", "opencv_videoio_ffmpeg", "libavcodec", "libx264"))
+            or name.endswith((".db", ".sqlite", ".sqlite3", ".pfx", ".p12", ".db-wal", ".db-shm",
+                              ".log", ".onnx", ".safetensors", "model.bin", ".key"))
+            or name in ("av", "av.libs", "personal.id", ".ds_store")):
+        raise ValueError(f"Unexpected payload {name}")
