@@ -132,10 +132,27 @@ on the packaging Mac. Preserve symlinks for the Mac. Use Python 3.11+.
 
 ```sh
 cd desktop/release
-python3 portable.py --cache /build/notice-cache --audit /build/review-mac macos-arm64 ../target/release/bundle/macos/MemoryLens.app ../dist/personal /build/tools-mac /build/previews
-python3 portable.py --cache /build/notice-cache --audit /build/review-arm windows-arm64 /build/arm/MemoryLens.exe /build/arm/personal /build/tools-arm /build/previews --profile 'C:\Users\Builder'
-python3 portable.py --cache /build/notice-cache --audit /build/review-x64 windows-x64 /build/x64/MemoryLens.exe /build/x64/personal /build/tools-x64 /build/previews --profile 'C:\Users\Builder'
+python3 portable.py --native /build/mac-opencv --cache /build/notice-cache --audit /build/review-mac macos-arm64 ../target/release/bundle/macos/MemoryLens.app ../dist/personal /build/tools-mac /build/previews
+python3 portable.py --native /build/llvm-mingw --cache /build/notice-cache --audit /build/review-arm windows-arm64 /build/arm/MemoryLens.exe /build/arm/personal /build/tools-arm /build/previews --profile 'C:\Users\Builder'
+python3 portable.py --native /build/llvm-mingw --cache /build/notice-cache --audit /build/review-x64 windows-x64 /build/x64/MemoryLens.exe /build/x64/personal /build/tools-x64 /build/previews --profile 'C:\Users\Builder'
 ```
+
+The Mac native root contains the extracted OpenCV sources and the
+`install/share/licenses/opencv5` directory produced by mac-opencv.sh.
+The Windows native root is the extracted LLVM-MinGW UCRT toolchain with
+both architecture directories. Their MinGW notices match byte for byte.
+The dependency cache includes OpenBLAS terms and the Intel OpenMP wheel
+used to identify the runtime. Only the license and third-party text files
+from that wheel are copied to the notices directory. Keep the cache private.
+
+The private Windows trial uses CPU-only CTranslate2 4.9.5. ARM64 contains
+OpenBLAS 0.3.34. The x64 Intel OpenMP DLL matches the file in the
+[2025.3.0 wheel](https://pypi.org/project/intel-openmp/2025.3.0/#files).
+Review [Intel's terms](https://cdrdv2-public.intel.com/777700/intel-end-user-license-agreement-for-developer-tools-version-august-2024.pdf)
+and establish redistribution eligibility and required end-user terms or
+replace it. Matching a file and supplying notices does not clear it.
+The private NumPy trial has known numerical failures and an x64 crash.
+Keep these ZIPs out of public releases. Native x64 validation is deferred.
 
 Supply actual private profile prefixes including alternate slash forms.
 These checks catch common staging mistakes. Review the payload and nested

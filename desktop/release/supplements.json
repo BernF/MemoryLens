@@ -23,6 +23,10 @@
     "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
     "url": "https://raw.githubusercontent.com/madsmtm/objc2/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md"
   },
+  "intel-openmp": {
+    "sha256": "8ff899d01a41b92ffe0e618b221ea633127d16df726086082d381c431c31339d",
+    "url": "https://files.pythonhosted.org/packages/79/69/05addedd727061b61a85b4fd989754edb628b5be1cd5d161727f98cf4d86/intel_openmp-2025.3.0-py2.py3-none-win_amd64.whl"
+  },
   "mit": {
     "sha256": "6d7c9e9d7d12c8d3753bdb24417b84819ba4d6c2f025c37948113d86dc81eef9",
     "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/MIT.txt"
@@ -34,6 +38,10 @@
   "objcf": {
     "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
     "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+  },
+  "openblas": {
+    "sha256": "190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff",
+    "url": "https://raw.githubusercontent.com/OpenMathLib/OpenBLAS/v0.3.34/LICENSE"
   },
   "py11": {
     "sha256": "78b12c3a81360b357002334f0e70ea0e92eebf7a9b358805c03c48484945f3bb",

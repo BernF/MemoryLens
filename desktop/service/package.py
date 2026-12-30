@@ -12,7 +12,11 @@ repo = here.parents[1]
 dist = here.parent / 'dist'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('tools', type=Path, help='Directory containing FFmpeg and FFprobe')
+parser.add_argument('--private-windows-trial', action='store_true',
+                    help='Stage a disposable Windows CPU-only experiment with system runtimes')
 args = parser.parse_args()
+if args.private_windows_trial and os.name != 'nt':
+    parser.error("This trial requires Windows")
 if version("faster-whisper") != "1.2.1":
     parser.error("Review the array-only speech adapter before changing faster-whisper")
 suffix = '.exe' if os.name == 'nt' else ''
@@ -38,6 +42,10 @@ subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir',
 if os.name == 'nt':
     for plugin in (dist / 'personal' / '_internal' / 'cv2').glob('opencv_videoio_ffmpeg*.dll'):
         plugin.unlink()
+if args.private_windows_trial:
+    sys.path.insert(0, str(here.parent / 'release'))
+    from native_review import prune_trial
+    prune_trial(dist / 'personal' / '_internal')
 for path in (dist / 'personal').rglob('*'):
     name = path.name.lower()
     if (name in {'av', 'av.libs'} or name.startswith(('libx264', 'libx265'))

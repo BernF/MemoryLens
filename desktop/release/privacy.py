@@ -42,8 +42,8 @@ def inspect_file(path, private):
 
 
 def check_name(name):
-    if (name.startswith((".env", "opencv_videoio_ffmpeg", "libavcodec", "libx264"))
+    if (name.startswith((".env", "cudnn", "opencv_videoio_ffmpeg", "libavcodec", "libx264"))
             or name.endswith((".db", ".sqlite", ".sqlite3", ".pfx", ".p12", ".db-wal", ".db-shm",
                               ".log", ".onnx", ".safetensors", "model.bin", ".key"))
-            or name in ("av", "av.libs", "personal.id", ".ds_store")):
+            or name in ("av", "av.libs", "direct_url.json", "personal.id", ".ds_store")):
         raise ValueError(f"Unexpected payload {name}")
