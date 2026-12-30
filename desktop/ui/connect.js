@@ -17,6 +17,7 @@ function reset() {
   frame = null;
   $('main').hidden = false;
   $('aside').hidden = true;
+  $('#sources').close();
   $('button[type=submit]').disabled = false;
   $('#forget').hidden = !saved && !expected;
 }
@@ -94,6 +95,7 @@ window.addEventListener('message', event => {
     } catch {}
     $('main').hidden = true;
     $('aside').hidden = frame.hidden = false;
+    $('#manage').hidden = !personal;
     $('aside span').textContent = personal ? 'Personal library · This computer' : 'Connected · ' + origin;
   }
   timer = setTimeout(() => fail('Connection lost. Retrying…', true), 18000);
@@ -128,3 +130,70 @@ async function initialize() {
   }
 }
 initialize();
+
+const dialog = $('#sources');
+const report = $('#report');
+let selection, poll;
+function lockFolders(busy) {
+  for (const id of ['pick', 'exclude', 'preview', 'import']) $('#' + id).disabled = busy;
+}
+async function manage(action) {
+  clearTimeout(poll);
+  poll = null;
+  lockFolders(true);
+  $('#import').hidden = true;
+  try {
+    const exclude = $('#exclude').value.split('\n').map(line => line.trim()).filter(Boolean);
+    const reply = await invoke('folders', {action, key: selection?.key, exclude});
+    if (!dialog.open || !reply) return;
+    if (reply.error) throw new Error(reply.error);
+    if (action === 'select') {
+      selection = reply;
+      $('#selected').textContent = reply.folder;
+      $('#exclude').value = reply.exclude.join('\n');
+      $('#selection').hidden = false;
+      report.textContent = 'Connected. Preview before importing. Existing catalog items are kept.';
+      return;
+    }
+    if (action === 'status') {
+      $('#roots').replaceChildren(...reply.folders.map(path => {
+        const item = document.createElement('li');
+        item.textContent = path;
+        return item;
+      }));
+    }
+    const job = reply.job || reply;
+    if (['previewing', 'importing'].includes(job.stage)) {
+      report.textContent = job.stage === 'previewing' ? 'Counting files…' : 'Importing and creating thumbnails…';
+      poll = setTimeout(() => manage('status'), 800);
+    } else if (job.stage === 'preview' && selection) {
+      const c = job.counts;
+      report.textContent = `${c.photo} photos · ${c.video} videos · ${c.new} new · ${c.changed} changed · ${c.skipped} skipped`;
+      $('#import').hidden = !c.new && !c.unchanged;
+      if (c.changed) {
+        report.textContent += ' — Review changed originals before importing.';
+        $('#import').hidden = true;
+      }
+    } else if (job.stage === 'done') {
+      report.textContent = `Added ${job.added} items. Reopen Photos & videos to see them.`;
+      $('#selection').hidden = true;
+      selection = null;
+    } else report.textContent = job.error || 'Choose a folder to add or rescan.';
+  } catch (error) {
+    report.textContent = error.message || String(error);
+  } finally {
+    lockFolders(Boolean(poll));
+  }
+}
+$('#manage').onclick = () => { dialog.showModal(); manage('status'); };
+$('#done').onclick = () => dialog.close();
+dialog.onclose = () => {
+  clearTimeout(poll);
+  poll = selection = null;
+  $('#selection').hidden = true;
+  report.textContent = '';
+};
+$('#exclude').oninput = () => { $('#import').hidden = true; report.textContent = 'Preview changes before importing.'; };
+for (const [button, action] of [['pick','select'], ['preview','preview'], ['import','import']]) {
+  $('#' + button).onclick = () => manage(action);
+}

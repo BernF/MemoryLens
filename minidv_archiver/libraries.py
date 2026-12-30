@@ -116,7 +116,7 @@ class Scope:
         return inside and kind in self.rule["kinds"]
 
     def protects(self, path, kind):
-        rel = str(Path(path).relative_to(self.root))
+        rel = Path(path).relative_to(self.root).as_posix()
         if not self.allows(rel, kind):
             return True
         if ml.is_dvd({"path": path}):

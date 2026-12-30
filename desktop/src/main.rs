@@ -26,6 +26,34 @@ async fn start_personal(
     Ok((child.port, child.identity.clone()))
 }
 
+#[cfg(feature = "personal")]
+#[tauri::command]
+async fn folders(
+    state: tauri::State<'_, std::sync::Mutex<Option<service::Service>>>,
+    action: String,
+    key: Option<String>,
+    exclude: Option<Vec<String>>,
+) -> Result<serde_json::Value, String> {
+    let data = match action.as_str() {
+        "select" => {
+            let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
+                return Ok(serde_json::Value::Null);
+            };
+            serde_json::json!({"action": "select", "path": folder.path().to_str().ok_or("Unsupported folder name")?})
+        }
+        "preview" | "import" | "status" => {
+            serde_json::json!({"action":action, "key":key, "exclude":exclude})
+        }
+        _ => return Err("Unknown folder action".into()),
+    };
+    state
+        .lock()
+        .map_err(|_| "Service unavailable")?
+        .as_mut()
+        .ok_or("Open a personal library first")?
+        .request(data)
+}
+
 #[tauri::command]
 fn personal_available() -> bool {
     cfg!(feature = "personal")
@@ -38,7 +66,11 @@ fn main() {
     #[cfg(feature = "personal")]
     let builder = builder
         .manage(std::sync::Mutex::new(None::<service::Service>))
-        .invoke_handler(tauri::generate_handler![personal_available, start_personal]);
+        .invoke_handler(tauri::generate_handler![
+            personal_available,
+            start_personal,
+            folders
+        ]);
     builder
         .run(tauri::generate_context!())
         .expect("Unable to start MemoryLens");

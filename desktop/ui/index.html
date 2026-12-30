@@ -37,7 +37,21 @@
       <p id="message" role="status">Use the private desktop port on this computer.</p>
     </section>
   </main>
-  <aside hidden><span role="status"></span><button id="change">Change library</button></aside>
+  <dialog id="sources" aria-labelledby="sourceTitle">
+    <header><span id="sourceTitle">Library folders</span><button id="done">Done</button></header>
+    <p>Choose a folder on this computer, a removable drive or a connected network share. Use Finder or File Explorer to sign in to a share.</p>
+    <ul id="roots"></ul>
+    <button id="pick">Choose folder…</button>
+    <section id="selection" hidden>
+      <h3 id="selected"></h3>
+      <label for="exclude">Skip these subfolders or files</label>
+      <textarea id="exclude" rows="3" placeholder="One path per line, e.g. Events/Outtakes"></textarea>
+      <button id="preview">Preview import</button>
+    </section>
+    <p role="status" id="report"></p>
+    <button id="import" hidden>Import into personal library</button>
+  </dialog>
+  <aside hidden><span role="status"></span><button id="manage" hidden>Library folders</button><button id="change">Change library</button></aside>
   <div id="library"></div>
 </body>
 </html>

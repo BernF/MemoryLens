@@ -186,6 +186,27 @@ def walk(config):
         yield from walk_scope(Scope(root, defaults(root)))
 
 
+def _directories(root, failed):
+    if hasattr(os, "fwalk"):
+        yield from os.fwalk(root, onerror=failed, follow_symlinks=False)
+        return
+    # Windows lacks fwalk. Never follow junctions or other reparse points.
+    for folder, dirs, files in os.walk(root, onerror=failed, followlinks=False):
+        safe = []
+        for name in dirs:
+            try:
+                if not _reparse((Path(folder) / name).lstat()):
+                    safe.append(name)
+            except OSError as exc:
+                failed(exc)
+        dirs[:] = safe
+        yield folder, dirs, files, None
+
+
+def _reparse(info):
+    return bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def walk_scope(scope, progress=lambda count: None):
     """Shared metadata traversal for discovery and read-only import previews."""
     now = time.time()
@@ -197,14 +218,15 @@ def walk_scope(scope, progress=lambda count: None):
     if not scope.rule["enabled"]:
         return
     try:
-        if not stat.S_ISDIR(root.lstat().st_mode):
+        info = root.lstat()
+        if not stat.S_ISDIR(info.st_mode) or _reparse(info):
             scope.errors += 1
             return
-        for directory, dirs, names, fd in os.fwalk(root, onerror=failed, follow_symlinks=False):
+        for directory, dirs, names, fd in _directories(root, failed):
             progress(scope.entries)
             folder = Path(directory)
             dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in SKIP_DIRS
-                       and scope.allows(str((folder / d).relative_to(root)))]
+                       and scope.allows((folder / d).relative_to(root).as_posix())]
             titles = {}
             blocked = set()
             for name in names:
@@ -216,20 +238,20 @@ def walk_scope(scope, progress=lambda count: None):
                 kind = "video" if part else kind_of(path)
                 if (not kind or name.startswith(".") or _SCREENSHOT.match(name)
                         or (not part and _DVD_FILE.match(name))
-                        or not scope.allows(str(path.relative_to(root)), kind)):
+                        or not scope.allows(path.relative_to(root).as_posix(), kind)):
                     if part:
                         blocked.add(part[1])
                     scope.skipped += 1
                     continue
                 try:
-                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                    info = path.lstat() if fd is None else os.stat(name, dir_fd=fd, follow_symlinks=False)
                 except OSError as exc:
                     failed(exc)
                     if part:
                         blocked.add(part[1])
                     continue
                 item = folder / f"VTS_{part[1]}" if part else path
-                if not stat.S_ISREG(info.st_mode):
+                if not stat.S_ISREG(info.st_mode) or _reparse(info):
                     if part:
                         blocked.add(part[1])
                     scope.skipped += 1
@@ -309,7 +331,7 @@ def scan(config, store, *, only=None) -> dict:
     rules = active_rules(store)
     scopes = [Scope(r, rules.get(str(r), defaults(r)), config) for r in roots(config)]
     active = [s for s in scopes if s.rule["enabled"] and (only is None or str(s.root) == only)]
-    files = (verified_discovery(store, active) if store.locations.current else
+    files = (verified_discovery(store, active) if store.locations.current or getattr(config, "runtime", "") == "standalone" else
              chain.from_iterable(walk_scope(s) for s in active))
     for p, root, kind, size, mtime in files:
         # a DVD title belongs to the folder holding VIDEO_TS ("Wedding"), not to VIDEO_TS

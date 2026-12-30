@@ -14,6 +14,13 @@ fn desktop_owns_service_lifetime() {
     let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("dist/personal");
     let mut child = service::Service::start(&package).unwrap();
     assert!(child.running());
+    #[cfg(feature = "personal")]
+    {
+        let status = child
+            .request(serde_json::json!({"action":"status"}))
+            .unwrap();
+        assert_eq!(status["folders"], serde_json::json!([]));
+    }
     let address = format!("127.0.0.1:{}", child.port);
     let mut stream = TcpStream::connect(&address).unwrap();
     stream

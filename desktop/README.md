@@ -135,3 +135,21 @@ computer. **Connect to a family library** keeps the shared connection flow.
 **Change library** lets you switch at any time. A remembered server is
 preserved separately from the local choice. The local port is temporary
 and is never saved as a family server.
+
+### Add folders
+
+Open **Library folders** in a personal library. Choose a local folder, a
+removable drive folder or a connected SMB folder via the system picker.
+Connect to network storage in Finder or File Explorer first. Let the OS
+handle credentials. MemoryLens stores paths and exclusions locally.
+
+Enter excluded paths relative to the selected folder, one per line, with
+forward slashes. Preview before confirming. Selecting the same folder
+again allows a new preview or a rescan. Exclusions affect discovery and
+leave previously indexed items intact. Files modified within the last
+two minutes are skipped while they settle. Reconnect the original source
+if the scan detects missing or changed originals.
+
+Run `python tests/folders.py` on a local package to exercise the flow with
+synthetic folders. Separately verify any target network share, including
+its disconnected state, before relying on it.
