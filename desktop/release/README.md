@@ -213,3 +213,14 @@ analysis and media operations on clean Windows ARM64 and native x64
 before clearing these targets. Review CTranslate2 dependencies separately,
 including OpenMP and any unused GPU libraries. Also review static OpenCV
 components on macOS. Keep all previews private while review is incomplete.
+
+## Offline and privacy checks
+
+Run the packaging script with the matching PyInstaller and Python versions.
+It reads the frozen service modules and compressed standard library, checks
+for supplied profile paths and private key markers, and rejects external
+CSS imports and common automatically loaded HTML resources. These checks
+do not cover arbitrary JavaScript or every possible secret. Inspect the
+final archive contents, exercise a fresh offline launch with networking
+monitored, and review outbound traffic before sharing. The About page
+contains links users can choose to open.

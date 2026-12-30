@@ -9,6 +9,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 import media_source
 import notices
+import privacy
 
 DESKTOP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DESKTOP))
@@ -29,20 +30,19 @@ def architecture(path, target):
 
 
 def inspect(root, profiles):
-    markers = [s.lower().encode(encoding) for s in profiles for encoding in ("utf8", "utf-16le")]
+    markers = privacy.markers(profiles)
     for path in root.rglob("*"):
         name = path.name.lower()
         if path.is_symlink():
             if path.readlink().is_absolute() or not path.resolve(strict=True).is_relative_to(root):
                 raise ValueError("Unsafe symlink")
         if (name.startswith((".env", "opencv_videoio_ffmpeg", "libavcodec", "libx264"))
-                or name.endswith((".db", ".sqlite", ".log", ".onnx", ".safetensors", "model.bin", ".key"))
+                or name.endswith((".db", ".sqlite", ".sqlite3", ".pfx", ".p12", ".db-wal", ".db-shm",
+                                  ".log", ".onnx", ".safetensors", "model.bin", ".key"))
                 or name in ("av", "av.libs", "personal.id", ".ds_store")):
             raise ValueError(f"Unexpected payload {name}")
         if path.is_file() and not path.is_symlink():
-            content = path.read_bytes().lower()
-            if b"private key-----" in content or any(marker in content for marker in markers):
-                raise ValueError(f"Private build path in {name}")
+            privacy.inspect_file(path, markers)
 
 
 def package(target, app, service, media, output, profiles, audit, cache):
