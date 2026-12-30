@@ -1,0 +1,42 @@
+{
+  "certifi-2026.11.20.tar.gz": {
+    "sha256": "af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e",
+    "url": "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz"
+  },
+  "cssparser-0.38.0.crate": {
+    "sha256": "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59",
+    "url": "https://static.crates.io/crates/cssparser/cssparser-0.38.0.crate"
+  },
+  "cssparser-macros-0.7.1.crate": {
+    "sha256": "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a",
+    "url": "https://static.crates.io/crates/cssparser-macros/cssparser-macros-0.7.1.crate"
+  },
+  "dtoa-short-0.3.5.crate": {
+    "sha256": "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87",
+    "url": "https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate"
+  },
+  "eigen-5.0.1.zip": {
+    "sha256": "851549d5c28971ba2ed322e764f3c05929235d37187caa252f0019e9755c6b89",
+    "url": "https://github.com/eigen-mirror/eigen/archive/bc3b39870ecb690a623a3f49149a358b95c5781d/eigen-bc3b39870ecb690a623a3f49149a358b95c5781d.zip"
+  },
+  "option-ext-0.2.0.crate": {
+    "sha256": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d",
+    "url": "https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate"
+  },
+  "s390x-build-werror.patch": {
+    "sha256": "a1a7b0ca8382cb00542587b6bc725f59abd59ad5bb491825f7876ad6e344ef0b",
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.32.0/cmake/patches/eigen/s390x-build-werror.patch"
+  },
+  "selectors-0.41.0.crate": {
+    "sha256": "8322aebea94a6cc288ff884e8a49bdbceef60206c400c6c46d22e62fc4fd91a6",
+    "url": "https://static.crates.io/crates/selectors/selectors-0.41.0.crate"
+  },
+  "sse2-pcmp-lt-int64-sign.patch": {
+    "sha256": "94f013964d001680bd8253fbee01173fa69f831288c7435a3b44b7c6b1a5a382",
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.32.0/cmake/patches/eigen/sse2-pcmp-lt-int64-sign.patch"
+  },
+  "tqdm-4.70.2.tar.gz": {
+    "sha256": "ade66c02b42aad5b97ae4ac56d6a3811e1bba404be081ae325e95d510f39079c",
+    "url": "https://files.pythonhosted.org/packages/68/5d/76f17d96e65e5f163a14e16be5e52e6b86aab549c9fd36a016e731256081/tqdm-4.70.2.tar.gz"
+  }
+}

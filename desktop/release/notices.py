@@ -1,5 +1,6 @@
 """Generate package notices from a private build inventory and pinned supplements."""
 import argparse
+import covered
 import hashlib
 import json
 from pathlib import Path
@@ -12,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 TARGETS = {"macos-arm64": "aarch64-apple-darwin", "windows-arm64": "aarch64-pc-windows-msvc",
            "windows-x64": "x86_64-pc-windows-msvc"}
 SOURCES = json.loads((HERE / "supplements.json").read_text())
+SOURCES.update(covered.DOWNLOADS)
 FRONTEND = {"Alpine-3.14.9": "alpine", "TailAdmin-2.3.0": "tailadmin", "Tailwind-4.3.5": "tailwind"}
 EXTRA = {"ctranslate2-4.9.5": "ctranslate2", "tokenizers-0.23.3": "tokenizers",
          "alloc-stdlib-0.3.0": "alloc", "selectors-0.41.0": "selectors",

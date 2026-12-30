@@ -92,7 +92,8 @@ PyAV in the build environment does not mean its code ships in the service.
 ## Dependency notices
 
 Use `python3 desktop/release/notices.py /build/notice-cache --fetch` to
-cache the versioned supplements from supplements.json. This is a build
+cache the versioned supplements, [covered sources](covered-sources.json)
+and the Microsoft WebView2 SDK package. This is a build
 step. Packaging works offline and verifies each required text by SHA-256.
 Copy the private platform inventories to the packaging Mac alongside the
 matching service trees. Never distribute the raw inventory or cache.
@@ -131,6 +132,35 @@ Repeat the inventory for each candidate. Keep the hashes private.
 Keep public binaries blocked pending review of static dependencies, SDK
 terms, third-party notices and source availability. A successful archive
 check verifies the recorded inputs only. It does not grant distribution rights.
+
+### Source availability and SDK notices
+
+Each preview includes a Dependency-Sources directory. Keep it beside the
+application and point recipients there for [MPL 2.0 section 3.2](https://www.mozilla.org/en-US/MPL/2.0/)
+source access. Match the five Rust archives to Cargo.lock and the certifi
+and tqdm source distributions to the Python inventory and PyPI digests.
+For ONNX Runtime 1.32.0 check the [Eigen revision](https://github.com/microsoft/onnxruntime/blob/v1.32.0/cmake/deps.txt)
+and [patch order](https://github.com/microsoft/onnxruntime/blob/v1.32.0/cmake/external/eigen.cmake).
+Reapply both patches to a clean copy when updating. Review transitive
+dependencies and modified files again whenever changing any build input.
+
+On Windows the Rust wrapper uses a static loader. Compare the ARM64 and
+x64 WebView2LoaderStatic.lib files in the locked webview2-com-sys 0.39.1
+crate with build/native in [Microsoft.Web.WebView2 1.0.3800.47](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47).
+The packager copies only LICENSE.txt and NOTICE.txt from the pinned NuGet
+package. Preserve these alongside the wrapper notices.
+
+Keep the compiled [PyInstaller bootloader](https://pyinstaller.org/en/stable/license.html)
+embedded in the service. Review modifications or standalone redistribution
+separately. Check the [Xcode agreement](https://www.apple.com/legal/sla/docs/xcode.pdf)
+section 2.4 for direct macOS distribution and the objc2 license note for
+generated bindings. Do not include Apple's SDK in the archive.
+
+Keep public downloads blocked until the owner has resolved the
+[codec patent question](https://ffmpeg.org/legal.html) for the intended
+distribution and confirmed the build tool licenses. Matching GPL source
+archives addresses a separate obligation. Keep private evaluation language
+out of any public release where it would restrict recipients' license rights.
 
 ## Private ZIPs
 

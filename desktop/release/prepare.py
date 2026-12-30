@@ -5,6 +5,7 @@ from pathlib import Path
 from zipfile import ZipFile
 from tempfile import TemporaryDirectory
 import notices
+import covered
 import native_notices
 import privacy
 
@@ -38,6 +39,7 @@ def check(folder, target, filename, profiles):
         for archive in (bundle, sources):
             if archive.testzip() or len(archive.namelist()) != len(set(archive.namelist())):
                 raise ValueError("Corrupt or duplicate ZIP entries")
+        covered.verify(bundle, target)
         notices.verify_archive(bundle, target)
         native_notices.verify(bundle, target)
         for name in media_source.NOTICES:
@@ -94,7 +96,8 @@ Browse a local library or join a trusted shared library. Analysis models
 download separately. Choose macos-arm64 for Apple Silicon or windows-arm64
 or windows-x64 for Windows 11 with WebView2 and the matching Visual C++
 runtime installed separately. The media-source ZIP contains
-the corresponding FFmpeg sources and build recipe.
+the corresponding FFmpeg sources and build recipe. See Dependency-Sources
+in the application ZIP for MPL sources, patches and applicable SDK notices.
 
 Verify SHA256SUMS before extraction. Extract the complete application ZIP
 to a local folder. Open MemoryLens.app or MemoryLens.exe. These unsigned
