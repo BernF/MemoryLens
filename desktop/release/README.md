@@ -226,3 +226,6 @@ do not cover arbitrary JavaScript or every possible secret. Inspect the
 final archive contents, exercise a fresh offline launch with networking
 monitored, and review outbound traffic before sharing. The About page
 contains links users can choose to open.
+
+See the [isolated Windows NumPy experiment](windows-numpy.md) for the
+independent toolchain trial and its remaining limitations.
