@@ -1484,6 +1484,7 @@ function musicRows(tracks) {
     </label>`).join('');
 }
 function musicPicker() {
+  if (window.desktopClient) return L('film.noMusic');
   const m = films.music;
   if (!m) return `<p class="text-theme-xs text-gray-400">${L('loading')}</p>`;
   const moods = [...m.moods, ...(m.tracks.some(t => t.mood === 'own') ? ['own'] : []), 'search'];
@@ -1671,7 +1672,7 @@ onFilmEvent('click', e => {
     personAction(async () => {
       try {
         await postJSON(`/api/persons/${pid}/memories`, { ...filmFilters(),
-          title: films.title.trim(), music: films.pick || null });
+          title: films.title.trim(), music: window.desktopClient ? null : films.pick || null });
       } finally { t.disabled = false; }
       if (films.box !== ownerBox || !t.isConnected) return;
       films.open = false; if (filmAudio) filmAudio.pause(); await loadFilms(); refresh();
@@ -2294,6 +2295,11 @@ function updateFaceProgress(s) {
 }
 
 async function refreshArchive() {
+  if (window.desktopClient) {
+    if (!$('#workspacePick').options.length) loadWorkspaces();
+    if (currentRoute().section === 'media') loadMedia(false);
+    return;
+  }
   const [s, disk] = await Promise.all([api('/api/archive/status'), api('/api/storage')]);
   lastBuilds = s.compress;
   const busy = lastBuilds.filter(b => ['QUEUED', 'RUNNING'].includes(b.status));
@@ -2548,7 +2554,8 @@ async function openSearch() {
     $('#searchView').innerHTML = '';
   }
   srch.tags = srch.people = srch.tagsError = srch.peopleError = null;
-  renderSearchForm(); renderBasket(); loadVisionStatus(); loadBasket();
+  renderSearchForm(); loadVisionStatus();
+  if (!window.desktopClient) { renderBasket(); loadBasket(); }
 
   // Update only the controls that have loaded, preserving text and focus elsewhere.
   api('/api/vision/tags' + wsQS()).then(tags => {
@@ -2719,7 +2726,7 @@ async function openFilmEditor(source = null) {
   films.timingOpen = false;
   films.open = true;
   films.changing = null;
-  films.pick = source ? p.music || '' : 'auto:sentimental';
+  films.pick = window.desktopClient ? '' : source ? p.music || '' : 'auto:sentimental';
   films.query = '';
   films.results = null;
   films.mood = films.pick.startsWith('auto:') ? films.pick.slice(5) : 'sentimental';
