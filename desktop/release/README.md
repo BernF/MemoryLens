@@ -94,3 +94,36 @@ check CTranslate2, tokenizers, the objc2 workspace, selectors and alloc-stdlib.
 Review Python itself, PyInstaller's bootloader exception, native dependencies,
 system runtime requirements and frontend assets separately. Do not distribute
 the raw environment inventory. A successful inventory is not legal clearance.
+
+## Private ZIPs
+
+Use a clean personal build per platform. Keep the source tree and tool
+caches under neutral paths. Remap Rust source paths and avoid a home
+directory for the Windows build root because generated code can embed it.
+Build the Tauri shell from desktop with the personal feature. For example,
+use `cargo tauri build --features personal --bundles app --no-sign` on Mac
+and `cargo build --release --locked --features personal,tauri/custom-protocol --target aarch64-pc-windows-msvc`
+on Windows. Substitute x86_64 for a Windows x64 shell. Build the matching
+frozen service on each platform and place the two pinned programs under
+its tools directory before staging.
+
+Gather only the native shell and personal service tree from each build
+on the packaging Mac. Preserve symlinks for the Mac. Use Python 3.11+.
+
+```sh
+cd desktop/release
+python3 portable.py macos-arm64 ../target/release/bundle/macos/MemoryLens.app ../dist/personal /build/tools-mac /build/previews
+python3 portable.py windows-arm64 /build/arm/MemoryLens.exe /build/arm/personal /build/tools-arm /build/previews --profile 'C:\Users\Builder'
+python3 portable.py windows-x64 /build/x64/MemoryLens.exe /build/x64/personal /build/tools-x64 /build/previews --profile 'C:\Users\Builder'
+```
+
+Supply actual private profile prefixes including alternate slash forms.
+These checks catch common staging mistakes. Review the payload and nested
+archives manually too. The ZIPs include media notices only alongside the
+project license. Keep them private pending the remaining notice review.
+
+Extract the complete ZIP locally. On Apple Silicon open MemoryLens.app
+from the extracted folder. On Windows 11 with WebView2 open MemoryLens.exe
+beside personal. Keep all files together. These builds lack publisher
+signatures and Mac notarization. If the OS blocks launch, stop and record
+the warning. Never disable platform protections.
