@@ -1,0 +1,69 @@
+# Portable release workspace
+
+Use a fresh, private output directory outside the checkout. Nothing here
+uploads artifacts or grants redistribution clearance. Do not publish the
+development services built with third-party FFmpeg downloads.
+
+## External media programs
+
+The standalone app exchanges paths, ordinary media files and raw samples
+with separate FFmpeg and FFprobe processes. The app source retains its
+MIT notice. The tools assembled here are GPL-2.0-or-later builds. Include
+their own license, attribution and corresponding source with each release.
+See [FFmpeg licensing](https://ffmpeg.org/legal.html) and
+[the FFmpeg component list](https://ffmpeg.org/doxygen/trunk/md_LICENSE.html).
+
+From an Apple Silicon Mac use Xcode command line tools, Bash, GNU Make,
+pkgconf 2.3.0, Meson 1.8.5 and Ninja 1.13.0 on PATH. Windows targets also
+use LLVM-MinGW 20261215 UCRT for macOS and NASM 2.16.03. Supply a new path
+without spaces. Build each desired target separately.
+
+```sh
+bash desktop/release/media-tools.sh macos-arm64 ../tools-mac
+bash desktop/release/media-tools.sh windows-arm64 ../tools-arm
+bash desktop/release/media-tools.sh windows-x64 ../tools-x64
+```
+
+The script verifies the source archives before extraction. Each result
+contains the standalone programs in `tools`, the build script, exact source
+archives and licenses in `source`, and a SHA-256 inventory. The script in
+the source directory can rebuild from the included archives without a
+download. Keep the source ZIP as accessible as the application ZIP. Keep
+the corresponding files available for every version still distributed.
+
+The build includes x264 for encoding, dav1d for AV1 decoding and zlib for
+PNG titles and captions. Network protocols are disabled. SMB originals
+are reached through filesystem paths provided by the OS. Do not assume
+all formats or optional filters from other FFmpeg builds are present.
+
+## Service and models
+
+The frozen speech worker uses predecoded arrays and word timestamps.
+The separate tools decode audio. The worker needs neither PyAV nor the
+Silero voice activity model. The build environment may still install PyAV
+to satisfy faster-whisper package metadata. Review the adapter and packaging
+exclusions whenever changing faster-whisper.
+
+Keep analysis weights out of the ZIPs. The user chooses downloads from the
+model hosts. Check the terms of each artifact before any future mirroring.
+
+| Feature | Download and upstream reference |
+| --- | --- |
+| Face detection | [YuNet, MIT](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE) |
+| Face recognition | [SFace, Apache 2.0](https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/LICENSE) |
+| Speech | [Converted Whisper Large v3 Turbo, MIT model card](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/blob/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/README.md) |
+| Visual search | [SigLIP2 conversion](https://huggingface.co/immich-app/ViT-B-16-SigLIP2__webli/tree/5f3fc29104ebcf51e9d893af57604badd51a3ea6). The conversion card does not declare a license. Keep external. |
+
+The optional Docker refinement weights are excluded from desktop analysis.
+Review actual binaries, native libraries, Python distribution metadata,
+Rust crates and [frontend notices](../../frontend/vendor/README.md) for each
+platform. Check that paths, logs, private data and development configuration
+are absent. Archive the notices, build inputs and artifact hashes together.
+
+To create the matching offline source ZIP run
+`python3 desktop/release/media_source.py ../tools-mac macos-arm64 ../macos-arm64-source.zip`
+using Python 3.11 or newer. Extract and run the command in BUILD.txt in the
+extracted directory with the prerequisites above. BUILD-SHA256SUMS describes
+the original build tree, with the source files under source/ and the two
+executables under tools/. Recompilation with different toolchains can change
+binary hashes.
