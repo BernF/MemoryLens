@@ -13,6 +13,15 @@ async fn start_personal(
         *slot = None;
     }
     if slot.is_none() {
+        // The Python DLL needs this before the service can report errors.
+        // Shared-library connections never start the local service.
+        #[cfg(windows)]
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            let runtime = std::path::PathBuf::from(root).join("System32/VCRUNTIME140.dll");
+            if !runtime.is_file() {
+                return Err("missing-vc-runtime".into());
+            }
+        }
         let exe = std::env::current_exe().map_err(|_| "Cannot locate application")?;
         let directory = exe
             .parent()
@@ -42,7 +51,7 @@ async fn folders(
             serde_json::json!({"action": action, "path": folder.path().to_str().ok_or("Unsupported folder name")?})
         }
         "networks" | "shareViewer" | "shareEditor" | "stopSharing" | "mode" | "preview"
-        | "import" | "status" | "convert" | "skip" | "install" | "analyze" | "models" | "pause" => {
+        | "import" | "status" | "convert" | "skip" | "components" | "install" | "analyze" | "models" | "pause" => {
             serde_json::json!({"action":action, "key":key, "exclude":exclude})
         }
         _ => return Err("Unknown folder action".into()),

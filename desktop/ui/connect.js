@@ -1,6 +1,6 @@
 import { endpoint, identify } from './protocol.mjs';
 
-import { downloadNotice } from './models.mjs';
+import { componentNotice, downloadNotice } from './models.mjs';
 
 const $ = selector => document.querySelector(selector);
 const key = 'memorylens.connection.v1';
@@ -61,8 +61,10 @@ async function openPersonal() {
     if (request !== generation) return;
     expected = library;
     connect('http://127.0.0.1:' + port);
-  } catch {
-    if (request === generation) fail('Could not open your library. Check storage and installation.');
+  } catch (error) {
+    if (request === generation) fail(error === 'missing-vc-runtime'
+      ? 'Install the Microsoft Visual C++ v14 runtime from https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist and retry.'
+      : 'Could not open your library. Check storage and installation.');
   }
 }
 function connect(address) {
@@ -285,7 +287,10 @@ async function analysis(action = 'models', key = null) {
       const name = document.createElement('strong');
       const details = document.createElement('small');
       name.textContent = modelLabels[kind];
-      details.textContent = (pack.installed ? 'Installed · ' : '') + Math.ceil(pack.size / 1000000).toLocaleString() + ' MB';
+      const needsSetup = Boolean(pack.components?.length);
+      details.textContent = needsSetup
+        ? pack.components.map(item => item.name).join(' + ') + ' required'
+        : (pack.installed ? 'Installed · ' : '') + Math.ceil(pack.size / 1000000).toLocaleString() + ' MB';
       row.append(name, details);
       const button = document.createElement('button');
       button.disabled = Boolean(state.task);
@@ -297,9 +302,19 @@ async function analysis(action = 'models', key = null) {
           await analysis('install', kind);
         }
       };
-      button.onclick = pack.installed ? () => analysis('analyze', kind) : install;
+      if (needsSetup) {
+        button.textContent = 'Set up';
+        button.onclick = async () => {
+          const [source, warning] = componentNotice(pack.components);
+          if (await ask(modelLabels[kind], source, warning, 'Download components') && models.open) {
+            await analysis('components', kind);
+          }
+        };
+      } else {
+        button.onclick = pack.installed ? () => analysis('analyze', kind) : install;
+      }
       row.append(button);
-      if (pack.installed && state.kind === kind && state.message.includes('interrupted')) {
+      if (!needsSetup && pack.installed && state.kind === kind && state.message.includes('interrupted')) {
         const repair = document.createElement('button');
         repair.textContent = 'Verify and repair';
         repair.onclick = install;
@@ -311,12 +326,13 @@ async function analysis(action = 'models', key = null) {
     progress.hidden = !state.task;
     notice.textContent = state.message;
     if (state.task) {
-      const downloading = state.task === 'install';
+      const setup = state.task === 'components';
+      const downloading = setup || state.task === 'install';
       const label = modelLabels[state.kind];
       if (downloading) {
-        progress.max = state.options[state.kind].size;
+        progress.max = setup ? state.componentSize : state.options[state.kind].size;
         progress.value = state.received;
-        notice.textContent = `Downloading ${label} · ${Math.floor(100 * progress.position)}%`;
+        notice.textContent = `Downloading ${setup ? 'components for ' : ''}${label} · ${Math.floor(100 * progress.position)}%`;
       } else {
         progress.removeAttribute('value');
         notice.textContent = `Analyzing · ${label}`;

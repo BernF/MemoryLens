@@ -115,7 +115,9 @@ def scan(kind, engine):
 
 
 class Analysis:
-    def __init__(self, config, store):
+    def __init__(self, config, store, components):
+        self.components = components
+        self.total = 0
         self.root = config.state / "models"
         self.store = store
         self.kind = self.store.get_meta("personal_analysis") or None
@@ -138,8 +140,15 @@ class Analysis:
             if self.kind == "faces":
                 self.store.request_build_cancel(FACES_KEY)
         elif action != "models":
-            if self.task or kind not in PACKS or action not in ("install", "analyze"):
+            if self.task or kind not in PACKS or action not in ("components", "install", "analyze"):
                 raise ValueError("Select an available analysis feature.")
+            missing = self.components.missing(kind)
+            if action == "components":
+                if not missing:
+                    raise ValueError("No components required.")
+                self.total = sum(item["size"] for item in missing)
+            elif missing:
+                raise ValueError("Download the required components first.")
             if action == "analyze":
                 from lifecycle import recover
                 recover(self.store, analysis_only=True)
@@ -151,12 +160,17 @@ class Analysis:
             self.kind, self.task, self.received, self.message = kind, action, 0, ""
             threading.Thread(target=self.run, daemon=True).start()
         return dict(kind=self.kind, paused=self.paused, task=self.task, received=self.received, message=self.message,
-                    options={name: dict(size=sum(item[-1] for item in pack),
+                    componentSize=self.total,
+                    options={name: dict(components=self.components.missing(name),
+                                        size=sum(item[-1] for item in pack),
                                         installed=installed(self.root, name)) for name, pack in PACKS.items()})
 
     def run(self):
         try:
-            if self.task == "install":
+            if self.task == "components":
+                self.components.setup(self.kind, lambda n: setattr(self, "received", n), self.stopping)
+                self.message = "Components verified. Choose Download or Run analysis to continue."
+            elif self.task == "install":
                 download(self.root, self.kind, lambda n: setattr(self, "received", n))
                 self.message = "Download verified. Run analysis when ready."
             else:
@@ -172,8 +186,9 @@ class Analysis:
                 self.store.set_meta("personal_analysis", "")
                 self.message = "Analysis complete."
         except Exception:
+            self.components.recheck()
             self.message = ("Download failed. Check the connection and free space."
-                            if self.task == "install" else "Analysis interrupted. Check sources and retry.")
+                            if self.task in ("components", "install") else "Analysis interrupted. Check sources and retry.")
         finally:
             if self.task == "analyze" and self.stopping.is_set():
                 self.message = "Paused. Resume to continue unfinished work."

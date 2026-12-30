@@ -83,3 +83,5 @@ dialog hr { border: 0; border-top: 1px solid var(--edge); margin: 16px 0; }
 #decline { color: inherit; border: 1px solid var(--edge); }
 #approve { color: white; background: #4459eb; }
 #trust #destination, #trust #warning { overflow-wrap: anywhere; white-space: pre-line; }
+#trust { max-height: 90vh; overflow: auto; }
+#message { overflow-wrap: anywhere; user-select: text; }
