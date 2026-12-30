@@ -67,3 +67,30 @@ extracted directory with the prerequisites above. BUILD-SHA256SUMS describes
 the original build tree, with the source files under source/ and the two
 executables under tools/. Recompilation with different toolchains can change
 binary hashes.
+
+## OpenCV and runtime review
+
+Build the Apple Silicon image-only module with Python 3.13 from a new
+`/private/tmp` directory. Run `bash /path/to/desktop/release/mac-opencv.sh`
+there. Keep the resulting directory until packaging completes. Run
+`desktop/service/package.py` with `PYTHONPATH` pointing to its `install`
+subdirectory, using the regular packaging environment. The custom build
+uses the OpenCV Python 5.1.0.95 source package, disables video I/O and
+retains face inference and image operations. Collect OpenCV and bundled
+third-party license files from the source tree, including codec and
+numerical dependencies. The Windows packager excludes the optional OpenCV
+FFmpeg plugin from the frozen output. No installed wheel is modified.
+
+Run `python desktop/release/inventory.py desktop/dist/personal aarch64-apple-darwin ../review-mac`
+with the packaging interpreter. For Windows use the corresponding Rust target
+`aarch64-pc-windows-msvc` or `x86_64-pc-windows-msvc`. Use separate output
+folders for each build. The inventory hashes the staged files and collects
+notices from the Python environment and Cargo dependency graph. These are
+supersets that include build dependencies. In particular, the presence of
+PyAV in the build environment does not mean its code ships in the service.
+
+Review missing notices against upstream package revisions. In particular
+check CTranslate2, tokenizers, the objc2 workspace, selectors and alloc-stdlib.
+Review Python itself, PyInstaller's bootloader exception, native dependencies,
+system runtime requirements and frontend assets separately. Do not distribute
+the raw environment inventory. A successful inventory is not legal clearance.
