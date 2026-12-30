@@ -2,9 +2,6 @@
    Theme + component utilities only; third-party integration CSS removed.
    Regenerate the built file with scripts/build-css.sh */
 
-@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap")
-layer(base);
-
 @import "tailwindcss";
 
 /* scan the app for utility classes */
@@ -15,7 +12,7 @@ layer(base);
 
 @theme {
   --font-*: initial;
-  --font-outfit: Outfit, sans-serif;
+  --font-outfit: system-ui, sans-serif;
 
   --breakpoint-*: initial;
   --breakpoint-2xsm: 375px;

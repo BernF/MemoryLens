@@ -9,5 +9,4 @@ Committed so the app runs with **no build step**. Regenerate `tailadmin.css` wit
 | `tailadmin.css` | built from `tailadmin.src.css` with Tailwind CSS v4 (`@tailwindcss/cli`), minified | MIT (Tailwind CSS + TailAdmin) |
 | `alpine.min.js` | Alpine.js v3.14.9 — `dist/cdn.min.js`. <https://github.com/alpinejs/alpine> | MIT |
 
-The Outfit web font is pulled from Google Fonts by `tailadmin.css` (`@import`), same as
-the upstream template.
+The theme uses system fonts so opening the library makes no font requests.
