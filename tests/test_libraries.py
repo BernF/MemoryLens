@@ -170,3 +170,33 @@ def test_partial_share_blocks_writes_until_reconnected(archive, monkeypatch):
     media(b / "image.jpg")
     assert ml.scan(cfg, store) == dict(added=2, seen=6, removed=[])
     assert ml.scan(cfg, store)["added"] == 0
+
+
+@pytest.mark.parametrize("names", [("A.jpg", "a.jpg"), ("é.jpg", "e\u0301.jpg")])
+def test_relink_distinct_spellings(archive, names):
+    import shutil
+    from minidv_archiver.library_ids import migrate
+    from minidv_archiver.relink import preview, confirm
+    cfg, store, a, b = archive
+    for name in names:
+        media(a / name)
+    if os.path.samefile(a / names[0], a / names[1]):
+        pytest.skip("requires a case and normalization sensitive filesystem")
+    ml.scan(cfg, store)
+    db = store._conn
+    migrate(db, [a, b])
+    dest = shutil.copytree(a, a.with_name("copy"))
+    key = db.execute("SELECT id FROM media_roots WHERE root=?", (str(a),)).fetchone()[0]
+    args = db, cfg.media_dirs, key, str(dest)
+    report = preview(*args)
+    assert len(report["verified_pairs"]) == 1 and report["confirmation"]
+    second = dest / names[1]
+    second.unlink()
+    assert "confirmation" not in preview(*args)
+    os.link(dest / names[0], second)
+    assert preview(*args)["conflicts"]
+    with pytest.raises(ValueError):
+        confirm(*args, report["confirmation"])
+    second.unlink()
+    media(second)
+    assert confirm(*args, report["confirmation"])["checked"] == 5
