@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory() as temp:
         with subprocess.Popen([exe], cwd=temp, env=env, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as child:
             port, identity = child.stdout.readline().split()
+            assert send("mode", key="editor")["editing"]
             identities.add(identity)
             if iteration == 0:
                 second = subprocess.run([exe], cwd=temp, env=env, input=b"",

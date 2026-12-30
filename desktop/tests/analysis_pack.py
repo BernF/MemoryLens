@@ -44,6 +44,7 @@ with tempfile.TemporaryDirectory() as temp:
     with subprocess.Popen([str(bundle / ("personal" + suffix))], cwd=temp, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         port, _ = child.stdout.readline().decode().split()
+        assert send("mode", key="editor")["editing"]
         state = next(home.rglob("jobs.db")).parent
         assert not any(item["installed"] for item in send("models")["options"].values())
         shutil.copytree(sys.argv[1], state / "models", dirs_exist_ok=True)

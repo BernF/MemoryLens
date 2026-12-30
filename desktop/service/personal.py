@@ -24,7 +24,7 @@ def main():
         if key.startswith(('MINIDV_', 'MEMORYLENS_')):
             del os.environ[key]
     tools()
-    from minidv_archiver import desktop, runtime, server
+    from minidv_archiver import modes, runtime, server
 
     config = runtime.personal_config()
     root = config.storage
@@ -55,12 +55,9 @@ def main():
     analysis = Analysis(folders.config, folders.store)
     folders.resume_import()
     threading.Thread(target=folders.outputs.film_worker, args=(folders.engine,), daemon=True).start()
-    with server.ArchiveServer((config.bind, 0), desktop.DesktopHandler) as http:
+    with server.ArchiveServer((config.bind, 0), modes.LibraryHandler) as http:
         port = http.server_port
-        http.library = identity
-        http.personal = True
-        http.allow_dates = True
-        http.desktop_host = f'127.0.0.1:{port}'
+        modes.configure(http, identity, f'127.0.0.1:{port}')
         print(f'{port} {identity}', flush=True)
         pipe, sys.stdout = sys.stdout, sys.stderr
 
@@ -69,7 +66,13 @@ def main():
                 for raw in sys.stdin.buffer:
                     try:
                         data = json.loads(raw)
-                        if data["action"] in ("install", "analyze", "models", "pause"):
+                        if data["action"] == "mode":
+                            editor = data.get("key") == "editor"
+                            modes.configure(http, identity, http.desktop_host, editing=editor)
+                            reply = {"editing": editor}
+                        elif not http.edit_key and data["action"] != "status":
+                            reply = {"error": "Open in Editor mode to manage this library."}
+                        elif data["action"] in ("install", "analyze", "models", "pause"):
                             reply = analysis.request(data["action"], data.get("key"))
                         else:
                             reply = folders.request(data)

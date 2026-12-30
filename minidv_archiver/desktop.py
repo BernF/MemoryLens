@@ -106,8 +106,8 @@ def start(config):
     library = os.environ["MEMORYLENS_DESKTOP_ID"]
     if not re.fullmatch("[a-f0-9]{32}", library) or not 1024 <= port <= 65535:
         raise ValueError("Invalid desktop configuration")
-    listener = server.ArchiveServer((config.bind, port), DesktopHandler)
-    listener.desktop_host = f"127.0.0.1:{port}"
-    listener.library = library
-    listener.allow_dates = os.getenv("MEMORYLENS_DESKTOP_DATES") == "1"
+    from . import modes
+    listener = server.ArchiveServer((config.bind, port), modes.LibraryHandler)
+    modes.configure(listener, library, f"127.0.0.1:{port}",
+                    editing=os.getenv("MEMORYLENS_DESKTOP_EDITOR") == "1")
     threading.Thread(target=listener.serve_forever, daemon=True, name="desktop").start()

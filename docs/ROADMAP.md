@@ -75,11 +75,14 @@ app.
 
 ### 4. [Share a library with family](https://github.com/BernF/MemoryLens/issues/53)
 
-Make sharing opt-in. Authenticate each connection, encrypt traffic and enforce
-permissions on the server. Viewers can browse, play and download allowed media.
-Contributors can also make films, suggest identities and correct dates.
-Administrators approve identity changes, manage libraries and analysis, and
-revoke access.
+Remember one library and ask for Viewer or Editor at launch. Viewers can
+browse, search, download and make films. Editors can maintain the catalog.
+Keep host administration private. Sharing on a trusted local network is
+opt-in, with network editing disabled by default. Anyone who can reach an
+editing-enabled address can choose Editor. No sign-in is required.
+
+Track [authenticated remote sharing](https://github.com/BernF/MemoryLens/issues/103)
+separately, including invitations, individual permissions and revocation.
 
 ### 5. [Ship desktop releases and recovery tools](https://github.com/BernF/MemoryLens/issues/54)
 

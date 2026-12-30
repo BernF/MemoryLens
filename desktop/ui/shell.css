@@ -67,3 +67,6 @@ dialog hr { border: 0; border-top: 1px solid var(--edge); margin: 16px 0; }
 #packs button { grid-column: 2; margin: 0; }
 #packs button:first-of-type { grid-row: 1 / span 2; }
 #modelProgress { width: 100%; accent-color: #4459eb; }
+
+#shared { margin-top: 18px; padding: 0; color: #667df6; }
+#location { overflow-wrap: anywhere; }

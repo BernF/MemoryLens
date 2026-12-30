@@ -30,8 +30,9 @@ Configure the API service only, in a private Compose override.
   `127.0.0.1:8092:8092`. On a bare host bind the API to loopback.
 - Generate a stable, unique `MEMORYLENS_DESKTOP_ID` for the installation with
   `python -c "import uuid; print(uuid.uuid4().hex)"`. Keep the ID in the override.
-- Optionally set `MEMORYLENS_DESKTOP_DATES=1` to permit individual date edits
-  on disposable development data. Otherwise date edits are denied.
+- Set `MEMORYLENS_DESKTOP_EDITOR=1` only to allow anyone with access to this
+  listener to choose Editor. It defaults to Viewer only. The former dates-only
+  flag does not grant broader editing rights.
 - Run the host film worker for film creation. Desktop films use original
   sound. The desktop listener has no soundtrack download or remix endpoints.
 
@@ -130,11 +131,17 @@ for the selected libx264 build and arrange corresponding source, patches
 and reproducible build instructions for the shipped binaries. Verify the
 distribution terms for all bundled components before signing a release.
 
-In a personal build choose **Personal library** to open a catalog on this
-computer. **Connect to a family library** keeps the shared connection flow.
-**Change library** lets you switch at any time. A remembered server is
-preserved separately from the local choice. The local port is temporary
-and is never saved as a family server.
+Choose **Viewer** or **Editor** on each launch. The first launch of a
+standalone build uses this computer. **Change library** lets you select
+another host. Only the location and library identifier are remembered.
+To switch during a session, choose **Change mode**. A browser opening
+the restricted listener at its root gets the same choice when enabled.
+Update the desktop client and the host together for this protocol.
+
+Viewer can search, download and create films. Editor also controls dates,
+people and film deletion. Local source and analysis controls belong to the
+host app. A mode choice prevents accidents. Anyone who can reach an
+editing-enabled listener can choose Editor without signing in.
 
 ### Add folders
 

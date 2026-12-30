@@ -43,6 +43,7 @@ with tempfile.TemporaryDirectory() as temp:
     with subprocess.Popen([str(bundle / ("personal" + suffix))], cwd=temp, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         port, _ = child.stdout.readline().decode().split()
+        assert send("mode", key="editor")["editing"]
         key = send("select", path=str(src))["key"]
         send("preview", key=key, exclude=[])
         assert wait()["job"]["stage"] == "preview"

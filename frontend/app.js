@@ -74,6 +74,14 @@ function fmtTapeDates(t) {                       // iPhone-Photos style date / r
   return `${ad}–${bd} ${SHORT_MONTHS[am - 1]} ${ay}`;
 }
 async function api(path, opt) {
+  if (window.libraryGrant) {
+    const key = await window.libraryGrant;
+    if (key && new URL(path, location.href).origin === location.origin) {
+      const headers = new Headers(opt?.headers);
+      headers.set('X-MemoryLens-Editor', key);
+      opt = {...opt, headers};
+    }
+  }
   const r = await fetch(path, opt); const j = await r.json();
   if (!r.ok) throw Error(j.error || r.statusText); return j;
 }
