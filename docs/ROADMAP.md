@@ -10,8 +10,8 @@ storage or vendor account should be required.
 
 The [Docker installation](mac-library.md) provides a browser interface, local
 face recognition, visual and spoken-word search, and filmmaking. It can index
-folders mounted on the host. The desktop apps, guided setup and family access
-controls below are planned work. Docker will remain a supported option for
+folders mounted on the host. Development builds for Mac and Windows can open a local or
+SMB library or connect to a trusted household host. Docker will remain a supported option for
 an always-on home server.
 
 ## The first time someone opens MemoryLens
@@ -84,8 +84,13 @@ editing-enabled address can choose Editor. No sign-in is required.
 Track [authenticated remote sharing](https://github.com/BernF/MemoryLens/issues/103)
 separately, including invitations, individual permissions and revocation.
 
-### 5. [Ship desktop releases and recovery tools](https://github.com/BernF/MemoryLens/issues/54)
+### 5. [Publish portable desktop previews](https://github.com/BernF/MemoryLens/issues/54)
 
-Provide signed installers, guided setup, optional updates and a clear recovery
-process. A family member should be able to replace a computer, restore the
-catalog and reconnect the original folders without rebuilding the collection.
+Start with v0.1.0 prerelease ZIPs for Apple Silicon Macs and ARM64 and x64
+Windows PCs. Keep data separate from the app so replacing the extracted
+files preserves the catalog. Provide checksums, unsigned launch guidance,
+automatic backups before schema changes and manual recovery instructions.
+Clear redistribution requirements before uploading any binaries.
+
+Defer installers, signing, notarization, automatic updates and guided migration
+until families have had time to try the portable workflow.
