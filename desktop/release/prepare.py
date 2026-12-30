@@ -5,6 +5,7 @@ from pathlib import Path
 from zipfile import ZipFile
 from tempfile import TemporaryDirectory
 import notices
+import native_notices
 import privacy
 
 from portable import manifest, media_source
@@ -38,6 +39,7 @@ def check(folder, target, filename, profiles):
             if archive.testzip() or len(archive.namelist()) != len(set(archive.namelist())):
                 raise ValueError("Corrupt or duplicate ZIP entries")
         notices.verify_archive(bundle, target)
+        native_notices.verify(bundle, target)
         for name in media_source.NOTICES:
             if bundle.read("MemoryLens/Licenses/" + name) != sources.read(name):
                 raise ValueError("Media license mismatch")
@@ -83,7 +85,10 @@ def prepare(folder, tag, profiles):
     (folder / "SHA256SUMS").write_text(sums, encoding="utf-8")
     (folder / "RELEASE.md").write_text(f"""# MemoryLens {tag} preview
 
-Private review draft. Distribution clearance pending.
+Private review only. Do not distribute these builds.
+The experimental Windows NumPy builds have numerical failures and an x64
+crash under emulation. Native x64 verification is deferred. Native runtime
+distribution review and explicit release approval are still required.
 
 Browse a local library or join a trusted shared library. Analysis models
 download separately. Choose macos-arm64 for Apple Silicon or windows-arm64

@@ -9,6 +9,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 import media_source
 import notices
+import native_notices
 import privacy
 
 DESKTOP = Path(__file__).resolve().parents[1]
@@ -41,7 +42,7 @@ def inspect(root, profiles):
             privacy.inspect_file(path, markers)
 
 
-def package(target, app, service, media, output, profiles, audit, cache):
+def package(target, app, service, media, output, profiles, audit, cache, native):
     mac = target == "macos-arm64"
     name = manifest()["assets"][target]
     source = name[:-4] + "-media-source.zip"
@@ -77,6 +78,7 @@ def package(target, app, service, media, output, profiles, audit, cache):
         notices.write(audit, cache, target, runtime, root / "THIRD-PARTY-NOTICES")
         licenses = root / "Licenses"
         licenses.mkdir()
+        native_notices.write(native, target, licenses / "native", cache)
         shutil.copyfile(DESKTOP.parent / "LICENSE", licenses / "MemoryLens.txt")
         for notice in media_source.NOTICES:
             shutil.copyfile(media / "source" / notice, licenses / notice)
@@ -113,7 +115,8 @@ if __name__ == "__main__":
     for arg in ("app", "service", "media", "output"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--audit", type=Path, required=True)
+    parser.add_argument("--native", type=Path, required=True)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--profile", action="append", default=[str(Path.home())])
     args = parser.parse_args()
-    package(args.target, args.app, args.service, args.media, args.output, args.profile, args.audit, args.cache)
+    package(args.target, args.app, args.service, args.media, args.output, args.profile, args.audit, args.cache, args.native)

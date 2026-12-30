@@ -15,6 +15,23 @@ def runtime(filename):
         "api-ms-win-crt-", "vcamp", "vccorlib", "mfc", "atl1"))
 
 
+def prune_trial(internal):
+    """Only prune the fresh PyInstaller output, never the environment."""
+    if internal.name != "_internal" or internal.is_symlink() or not internal.is_dir():
+        raise ValueError("Expected a fresh service bundle")
+    files = list(internal.rglob("*"))
+    if any(p.is_symlink() for p in files):
+        raise ValueError("Unexpected link in Windows build")
+    if (internal / "numpy.libs").exists() or any(
+            runtime(p.name) and "-" in p.name and not p.name.lower().startswith("api-ms-win-crt-")
+            for p in files):
+        raise ValueError("Rebuild NumPy without private runtime aliases first")
+    for path in files:
+        if path.is_file() and (runtime(path.name) or (
+                path.parent == internal / "ctranslate2" and path.match("cudnn64_*.dll"))):
+            path.unlink()
+
+
 def compatible(target, fmt):
     if target == "windows-x64":
         return fmt == "COFF-x86-64"

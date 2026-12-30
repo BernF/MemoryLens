@@ -1,5 +1,11 @@
 # Windows NumPy experiment
 
+**Blocked for distribution.** The ARM64 trial failed complex math precision
+checks. The x64 trial under emulation produced incorrect remainder results
+and crashed twice in NumPy's `TestExp.test_exp_values`. Short application
+workflows did not expose these defects. Require a replacement build and
+compare against the upstream wheel before reconsidering this approach.
+
 For isolated development only. NumPy 2.6.0 warns that MinGW-w64 builds
 are experimental and may crash. Keep this experiment outside the release
 workflow, including its generated wheels. It does not authorize distribution
@@ -68,3 +74,15 @@ Repeat synthetic analysis with all model packs, conversion and playback.
 Review static LLVM runtime notices and regenerate the dependency inventory.
 Keep the standard Visual C++ runtime as a separate prerequisite for the
 other native modules. Do not copy Microsoft files from the build machine.
+
+
+## Private staging
+
+In the private build source use a neutral `"python.exe"` value for the
+Python Information path in `numpy/__config__.py.in`. The generated module
+otherwise exposes the build interpreter path even inside a compressed
+executable. Install the wheel by package name with `--no-index --find-links`
+in a fresh packaging environment. Direct wheel paths can persist in
+`direct_url.json`. Run `desktop/service/package.py --private-windows-trial TOOLS`
+to leave out the optional cuDNN DLL and Microsoft runtime DLLs in the fresh
+output. This flag is never enabled by default. Keep the trial private.
