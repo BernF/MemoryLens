@@ -36,8 +36,13 @@ def joined_words(words):
 
 def load_model(config):
     from faster_whisper import WhisperModel
+    precision = "int8"
+    if getattr(config, "runtime", "") == "standalone":
+        from ctranslate2 import get_supported_compute_types
+        if "int8" not in get_supported_compute_types("cpu"):
+            precision = "float32"
     return WhisperModel(str(config.state / "models" / "speech"), device="cpu",
-                        compute_type="int8", cpu_threads=2, num_workers=1, local_files_only=True)
+                        compute_type=precision, cpu_threads=2, num_workers=1, local_files_only=True)
 
 
 def transcribe(model, path):

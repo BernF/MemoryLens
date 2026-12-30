@@ -41,7 +41,7 @@ async fn folders(
             };
             serde_json::json!({"action": action, "path": folder.path().to_str().ok_or("Unsupported folder name")?})
         }
-        "preview" | "import" | "status" | "convert" | "skip" => {
+        "preview" | "import" | "status" | "convert" | "skip" | "install" | "analyze" | "models" => {
             serde_json::json!({"action":action, "key":key, "exclude":exclude})
         }
         _ => return Err("Unknown folder action".into()),

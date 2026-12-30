@@ -1,0 +1,9 @@
+pyinstaller==6.22.3
+Pillow>=10
+tzdata
+certifi
+opencv-python-headless>=4.8
+numpy>=1.24
+onnxruntime>=1.17
+tokenizers>=0.20,<1
+faster-whisper==1.2.1

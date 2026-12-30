@@ -1124,9 +1124,9 @@ function renderFaceBar() {
   $('#faceBar').innerHTML = `<div class="flex flex-wrap items-center gap-3 text-theme-xs text-gray-500 dark:text-gray-400">
       <span>${L('people.scanned', { n: st.scanned, total: st.scenes })}</span>
       ${st.protect_named ? `<span class="font-medium text-brand-600 dark:text-brand-400">${L('people.protected')}</span>` : ''}
-      ${st.scan_at ? `<span>${L('people.auto', { at: st.scan_at })}</span>` : ''}
+      ${st.scan_at && !window.personalLibrary ? `<span>${L('people.auto', { at: st.scan_at })}</span>` : ''}
       ${running
-        ? `<span class="font-mono text-gray-700 dark:text-gray-200">${b.status === 'QUEUED' ? L('build.st.QUEUED') : `${b.stage ? L('people.stage', { n: b.stage, name: L('people.stage' + b.stage) }) + ' · ' : ''}${pct ?? 0}%`}${b.detail ? ' · ' + esc(b.detail) : ''}${b.eta_s ? ' · ' + L('job.eta', { t: fmtDuration(b.eta_s) }) : ''}</span>
+        ? `<span class="font-mono text-gray-700 dark:text-gray-200">${b.status === 'QUEUED' ? L('build.st.QUEUED') : `${b.stage && !window.personalLibrary ? L('people.stage', { n: b.stage, name: L('people.stage' + b.stage) }) + ' · ' : ''}${pct ?? 0}%`}${b.detail ? ' · ' + esc(b.detail) : ''}${b.eta_s ? ' · ' + L('job.eta', { t: fmtDuration(b.eta_s) }) : ''}</span>
            <button id="faceScanStop" class="${BTN_DANGER}">${L('people.scanStop')}</button>`
         : `<button id="faceScanStart" class="${BTN_PRIMARY}">${L('people.scanNow')}</button>`}
     </div>
@@ -1923,6 +1923,7 @@ $('#peopleView').addEventListener('click', e => {
     const name = prompt(L('people.namePrompt'), p.name || '');
     if (name === null) return;
     const clash = name.trim() && (people.list || []).find(o => o.id !== p.id && (o.name || '').toLowerCase() === name.trim().toLowerCase());
+    if (clash && window.personalLibrary) return alert('That name already exists. Choose a different name.');
     if (clash && !confirm(L('people.confirmSameName', { name: clash.name }))) return;
     personAction(async () => {
       const r = clash ? await approveMerge(p.id, p.membership, clash)

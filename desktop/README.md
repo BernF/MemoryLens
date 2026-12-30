@@ -171,3 +171,28 @@ If storage disconnects, reconnect it before resuming the approved batch.
 Completed items stay recorded. Pending film renders wait for their selected
 destination. Originals are never moved. Run `python tests/outputs.py` for
 a local exercise using a generated video and a simulated drive replacement.
+
+### Optional local analysis
+
+For a personal build also install the runtime dependencies listed in
+`service/requirements.txt` in the packaging environment. The libraries are
+included in the executable distribution. Model weights are separate.
+
+Open **Analysis** in a personal library to see the download size and
+installation state for each feature. Choose **Download**, then **Run
+analysis** after importing files. Downloads use HTTPS and fixed file sizes
+and SHA-256 checksums. No media or search text is sent to model hosts.
+The application can browse without downloading any models.
+
+- Faces uses [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)
+  and [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface).
+  Personal libraries use the first-pass matcher with named people protected.
+  They omit the server's ArcFace refinement and reclustering pass. Benchmark
+  a replacement against labeled samples before changing the recognition model.
+- Visual search uses the same SigLIP 2 checkpoint as the host.
+- Speech uses the Large v3 Turbo checkpoint listed in the main README.
+  The worker runs offline after installation.
+
+Run `python tests/analysis_pack.py MODEL_DIRECTORY` with just the two face
+files and the vision and speech subdirectories to exercise all three engines
+on a generated pattern with silence. This checks indexing, not accuracy.
