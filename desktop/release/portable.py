@@ -8,6 +8,7 @@ import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
 import media_source
+import notices
 
 DESKTOP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DESKTOP))
@@ -44,7 +45,7 @@ def inspect(root, profiles):
                 raise ValueError(f"Private build path in {name}")
 
 
-def package(target, app, service, media, output, profiles):
+def package(target, app, service, media, output, profiles, audit, cache):
     mac = target == "macos-arm64"
     name = manifest()["assets"][target]
     source = name[:-4] + "-media-source.zip"
@@ -77,6 +78,7 @@ def package(target, app, service, media, output, profiles):
             architecture(copy, target)
             if media_source.digest(copy) != media_source.digest(tool):
                 raise ValueError("Media tool mismatch")
+        notices.write(audit, cache, target, runtime, root / "THIRD-PARTY-NOTICES")
         licenses = root / "Licenses"
         licenses.mkdir()
         shutil.copyfile(DESKTOP.parent / "LICENSE", licenses / "MemoryLens.txt")
@@ -114,6 +116,8 @@ if __name__ == "__main__":
     parser.add_argument("target", choices=TARGETS)
     for arg in ("app", "service", "media", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--audit", type=Path, required=True)
+    parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--profile", action="append", default=[str(Path.home())])
     args = parser.parse_args()
-    package(args.target, args.app, args.service, args.media, args.output, args.profile)
+    package(args.target, args.app, args.service, args.media, args.output, args.profile, args.audit, args.cache)

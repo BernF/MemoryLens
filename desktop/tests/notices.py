@@ -1,0 +1,49 @@
+"""Offline negative cases for desktop notice staging."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
+import notices
+
+
+class Notices(unittest.TestCase):
+    def test_inventory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            audit = Path(folder)
+            service = audit / "service"
+            service.mkdir()
+            exe = service / "personal"
+            exe.write_bytes(b"synthetic")
+            report = dict(target="aarch64-apple-darwin", files={"personal": notices.digest(exe)})
+            (audit / "inventory.json").write_text(json.dumps(report))
+            self.assertEqual(report, notices.load_report(audit, "macos-arm64", service))
+            with self.assertRaises(ValueError):
+                notices.load_report(audit, "windows-x64", service)
+            exe.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                notices.load_report(audit, "macos-arm64", service)
+
+    def test_lock(self):
+        with self.assertRaisesRegex(ValueError, "unknown-1"):
+            notices.verify({"python/unknown-1": {"abc": b"text"}}, "macos-arm64")
+
+    def test_missing_or_unsafe(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            item = {"package": "unknown-1"}
+            report = {"python_environment": [item], "cargo_graph": [], "python": "3.13.11"}
+            with self.assertRaisesRegex(ValueError, "Missing"):
+                notices.collect(report, root, root)
+            item["notices"] = ["../escape"]
+            with self.assertRaisesRegex(ValueError, "Unsafe"):
+                notices.collect(report, root, root)
+            (root / "tokenizers").write_text("corrupt")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                notices.supplement(root, "tokenizers")
+
+
+if __name__ == "__main__":
+    unittest.main()
