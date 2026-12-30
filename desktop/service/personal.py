@@ -36,6 +36,10 @@ def main():
     worker = len(sys.argv) == 3 and sys.argv[1] == "--analyze"
     if worker:
         watch_worker()
+        if sys.argv[2] == "speech" and getattr(sys, "frozen", False):
+            # Avoid faster-whisper's unconditional PyAV import in this child only.
+            import array_audio
+            sys.modules["faster_whisper.audio"] = array_audio
     # Retain the OS lock until the process exits, including on failed startup.
     owner = lock_catalog(root, "analysis" if worker else "service")
     if not marker.exists():

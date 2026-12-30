@@ -1,5 +1,6 @@
 """Build a local, unredistributed service using explicitly supplied media tools."""
 import argparse
+from importlib.metadata import version
 import os
 from pathlib import Path
 import shutil
@@ -12,6 +13,8 @@ dist = here.parent / 'dist'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('tools', type=Path, help='Directory containing FFmpeg and FFprobe')
 args = parser.parse_args()
+if version("faster-whisper") != "1.2.1":
+    parser.error("Review the array-only speech adapter before changing faster-whisper")
 suffix = '.exe' if os.name == 'nt' else ''
 binaries = [args.tools.resolve() / (name + suffix) for name in ('ffmpeg', 'ffprobe')]
 for program in binaries:
@@ -24,11 +27,17 @@ subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir',
                 '--noupx', '--name', 'personal', '--paths', str(repo),
                 '--add-data', f'{repo / "frontend"}:frontend',
                 '--collect-data', 'tzdata', '--hidden-import', 'PIL.Image',
-                '--collect-all', 'ctranslate2', '--collect-all', 'faster_whisper',
+                '--collect-all', 'ctranslate2', '--exclude-module', 'av',
+                '--exclude-module', 'faster_whisper.audio',
                 '--collect-data', 'certifi', '--copy-metadata', 'tokenizers',
                 '--copy-metadata', 'huggingface_hub',
                 '--specpath', str(dist), '--workpath', str(dist / 'build'),
                 '--distpath', str(dist), str(here / 'personal.py')], check=True, cwd=dist)
+for path in (dist / 'personal').rglob('*'):
+    name = path.name.lower()
+    if (name in {'av', 'av.libs'} or name.startswith(('libx264', 'libx265'))
+            or (name.startswith('silero_vad') and name.endswith('.onnx'))):
+        parser.error(f"Unexpected speech dependency in the service: {path.name}")
 tools = dist / 'personal' / 'tools'
 tools.mkdir(exist_ok=True)
 for program in binaries:
