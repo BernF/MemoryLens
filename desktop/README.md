@@ -52,3 +52,23 @@ Connect to the private port, run a spoken-word search and open a timestamp.
 If WebKit pauses at the match, press Play. Verify that changing the server
 returns to the local connection screen and restarting the app reconnects to
 the same development library.
+
+## Windows development build
+
+Use the native MSVC Rust toolchain for your Windows architecture, Visual
+Studio C++ tools for that architecture, a Windows SDK and WebView2. Copy the
+desktop source directory to a Windows filesystem, excluding target and gen.
+Run `.\build-windows.ps1` from PowerShell. Open the executable it prints.
+
+For private VM development, use a trusted tunnel restricted to the desktop
+port. A local forward must listen on VM loopback and reach the **same**
+loopback port on the host. For an existing SSH service with a restricted
+forwarding key and verified host key, the command has this form.
+
+```text
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8092:127.0.0.1:8092 user@private-host
+```
+
+Keep the forward running while connected. Enter `http://127.0.0.1:8092` in
+the app. Do not forward the administrative interface. Stop the tunnel
+when finished. This phase does not provide public or multi-user access.
