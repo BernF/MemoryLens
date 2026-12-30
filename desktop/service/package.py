@@ -33,6 +33,11 @@ subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir',
                 '--copy-metadata', 'huggingface_hub',
                 '--specpath', str(dist), '--workpath', str(dist / 'build'),
                 '--distpath', str(dist), str(here / 'personal.py')], check=True, cwd=dist)
+# PyInstaller collects this optional Windows video backend even though the
+# desktop service uses OpenCV only for image processing and face inference.
+if os.name == 'nt':
+    for plugin in (dist / 'personal' / '_internal' / 'cv2').glob('opencv_videoio_ffmpeg*.dll'):
+        plugin.unlink()
 for path in (dist / 'personal').rglob('*'):
     name = path.name.lower()
     if (name in {'av', 'av.libs'} or name.startswith(('libx264', 'libx265'))
