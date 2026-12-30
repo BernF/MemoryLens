@@ -7,3 +7,4 @@ numpy>=1.24
 onnxruntime>=1.17
 tokenizers>=0.20,<1
 faster-whisper==1.2.1
+psutil==7.1.3

@@ -8,3 +8,8 @@ const message = {protocol: 1, library: 'a'.repeat(32)};
 assert.equal(identify(message), '');
 assert.ok(identify(message, 'b'.repeat(32)));
 assert.ok(identify({...message, protocol: 2}));
+for (const ip of ['10.0.2.3', '192.168.1.7', '172.16.1.1', '172.31.255.4'])
+  assert.equal(endpoint('http://' + ip + ':8093/'), 'http://' + ip + ':8093');
+for (const ip of ['10.1', '10.1.2.256', '10.00.0.1', '172.32.1.1', '172.15.1.1',
+  '192.169.0.1', '169.254.3.1', '0.0.0.0', '127.0.0.2', '8.8.8.8', '10.1.2.3@example.org'])
+  assert.equal(endpoint('http://' + ip + ':8093'), null);

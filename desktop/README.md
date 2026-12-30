@@ -10,7 +10,7 @@ installed, run `cargo run --locked` from this directory. No JavaScript package
 manager or Docker installation is required on the client. The build embeds
 only the local shell in `ui/`. Server images exclude the desktop directory.
 
-The development client accepts loopback HTTP addresses only. It requests
+The client accepts loopback and private IPv4 HTTP addresses with explicit ports. It requests
 `/desktop/connect` in a sandboxed frame. The parent checks the exact frame,
 origin, protocol version and library identifier before opening the shared
 interface. The identifier guards against accidental switching. It does not
@@ -36,8 +36,7 @@ Configure the API service only, in a private Compose override.
 - Run the host film worker for film creation. Desktop films use original
   sound. The desktop listener has no soundtrack download or remix endpoints.
 
-Leave the port unset to disable the listener. Never publish either interface
-to the LAN or the internet for this phase. The desktop listener trusts local
+Leave the port unset to disable the listener. Keep both Docker interfaces on loopback. The desktop listener trusts local
 clients and allows film creation. The host and origin checks are not accounts
 or access control for an untrusted network. In a VM use a private forward to
 the desktop port only, preserving the same port number on both ends.
@@ -51,8 +50,8 @@ bundle. Signing and distribution are separate release work.
 
 Connect to the private port, run a spoken-word search and open a timestamp.
 If WebKit pauses at the match, press Play. Verify that changing the server
-returns to the local connection screen and restarting the app reconnects to
-the same development library.
+returns to the local connection screen and restarting the app offers a mode
+choice for the remembered library.
 
 ## Windows development build
 
@@ -142,6 +141,30 @@ Viewer can search, download and create films. Editor also controls dates,
 people and film deletion. Local source and analysis controls belong to the
 host app. A mode choice prevents accidents. Anyone who can reach an
 editing-enabled listener can choose Editor without signing in.
+
+### Share from a standalone host
+
+From **Editor** on **This computer**, choose **Share** and select one private
+IPv4 interface. Confirm that the address and network belong to a trusted LAN.
+Virtual adapters and VPNs may also appear. Click **Start sharing** and keep
+the app open. On another device, open the displayed address in a browser or
+enter it under **Change library** in the desktop app.
+
+Anyone on the selected subnet can browse, download originals and generate
+films. HTTP is unencrypted and there is no login. Keep editing off unless
+everyone on that network may also change the catalog and delete films.
+Do not forward the port, share on guest networks or expose the admin API.
+Choosing Editor on a client never grants the host's folder or analysis tools.
+
+The host binds the selected interface on TCP port 8093 and checks the peer
+subnet and requested host. **Stop sharing** disconnects clients. Changing
+mode or exiting the host stops the listener. Sharing starts off on every
+launch. Stop it before changing networks, even when both use the same
+address range. Downloads already saved and queued films remain.
+
+The hosting control is for the standalone app. Existing Docker deployments
+keep their private listener. Run `python tests/network.py` in the packaging
+environment for a loopback-only check with synthetic interface records.
 
 ### Add folders
 

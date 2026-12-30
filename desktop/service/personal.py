@@ -51,6 +51,8 @@ def main():
     if worker:
         scan(sys.argv[2], folders.engine)
         return
+    from lan import Sharing
+    sharing = Sharing(identity)
     recover(folders.store)
     analysis = Analysis(folders.config, folders.store)
     folders.resume_import()
@@ -68,10 +70,14 @@ def main():
                         data = json.loads(raw)
                         if data["action"] == "mode":
                             editor = data.get("key") == "editor"
+                            if not editor:
+                                sharing.stop()
                             modes.configure(http, identity, http.desktop_host, editing=editor)
                             reply = {"editing": editor}
                         elif not http.edit_key and data["action"] != "status":
                             reply = {"error": "Open in Editor mode to manage this library."}
+                        elif data["action"] in ("networks", "shareViewer", "shareEditor", "stopSharing"):
+                            reply = sharing.request(data["action"], data.get("key"))
                         elif data["action"] in ("install", "analyze", "models", "pause"):
                             reply = analysis.request(data["action"], data.get("key"))
                         else:
@@ -82,6 +88,7 @@ def main():
                         reply = {"error": "Folder unavailable. Check access and reconnect."}
                     print(json.dumps(reply), file=pipe, flush=True)
             finally:
+                sharing.stop()
                 analysis.close()
                 http.shutdown()
 
