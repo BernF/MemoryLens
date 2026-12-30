@@ -35,6 +35,15 @@
       <p id="message" role="status"></p>
     </section>
   </main>
+  <dialog id="trust" aria-labelledby="trustTitle" aria-describedby="destination warning">
+    <header id="trustTitle"></header>
+    <p id="destination"></p>
+    <p id="warning"></p>
+    <div>
+      <button type="button" id="decline" autofocus>Cancel</button>
+      <button type="button" id="approve"></button>
+    </div>
+  </dialog>
   <dialog id="sources" aria-labelledby="sourceTitle">
     <header><span id="sourceTitle">Library folders</span><button id="done">Done</button></header>
     <p>Choose a folder on this computer, a removable drive or a connected network share. Use Finder or File Explorer to sign in to a share.</p>
