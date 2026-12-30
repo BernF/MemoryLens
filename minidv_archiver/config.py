@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -179,6 +179,7 @@ class Config:
     archive_only: bool = os.getenv("MEMORYLENS_ARCHIVE_ONLY", "").lower() in ("1", "true", "yes", "on")
 
     runtime: str = "server"
+    outputs: object | None = field(default=None, repr=False, compare=False)
 
     @property
     def tapes(self) -> Path:

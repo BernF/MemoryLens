@@ -35,13 +35,13 @@ async fn folders(
     exclude: Option<Vec<String>>,
 ) -> Result<serde_json::Value, String> {
     let data = match action.as_str() {
-        "select" => {
+        "select" | "films" | "copies" => {
             let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
                 return Ok(serde_json::Value::Null);
             };
-            serde_json::json!({"action": "select", "path": folder.path().to_str().ok_or("Unsupported folder name")?})
+            serde_json::json!({"action": action, "path": folder.path().to_str().ok_or("Unsupported folder name")?})
         }
-        "preview" | "import" | "status" => {
+        "preview" | "import" | "status" | "convert" | "skip" => {
             serde_json::json!({"action":action, "key":key, "exclude":exclude})
         }
         _ => return Err("Unknown folder action".into()),

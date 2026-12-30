@@ -546,8 +546,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"error": "not found"}, 404)
         # originals are only ever served from inside the configured media folders
         inside = lambda p: any(r.resolve() in p.resolve().parents for r in ml.roots(CONFIG))  # noqa: E731
+        approved = (getattr(CONFIG, "outputs", None) is not None and what == "video" and row.get("proxy") == 1
+                    and target == CONFIG.outputs.proxy(media_id))
         if target is None or not target.is_file() or (
-                target.is_relative_to(CONFIG.storage) is False and not inside(target)):
+                not approved and not target.is_relative_to(CONFIG.storage) and not inside(target)):
             return self.json({"error": "not found"}, 404)
         dl = "dl=1" in self.path
         if what == "video" and dl:                     # the browser copy, named after the original
