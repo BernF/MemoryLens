@@ -81,6 +81,8 @@ def scan(kind, engine):
     config, store = engine.config, engine.store
     if not installed(config.state / "models", kind, verify=True):
         raise ValueError("Missing or invalid model")
+    if store.get_meta("personal_pause") == "1":
+        return
     if kind == "visual":
         service = vision.VisionService(config, store, worker=True)
         service.index_once()
@@ -100,6 +102,8 @@ def scan(kind, engine):
             known = dict(db.execute("SELECT id,sig FROM clips"))
             model = None
             for mid, row in speech.catalog(config).items():
+                if store.get_meta("personal_pause") == "1":
+                    return
                 sig = speech.signature(row)
                 if known.get(mid) == sig:
                     continue
@@ -111,21 +115,42 @@ def scan(kind, engine):
 
 
 class Analysis:
-    def __init__(self, config):
+    def __init__(self, config, store):
         self.root = config.state / "models"
-        self.kind = None
+        self.store = store
+        self.kind = self.store.get_meta("personal_analysis") or None
+        self.paused = bool(self.kind)
+        self.stopping = threading.Event()
         self.received = 0
         self.task = None
-        self.message = ""
+        self.message = "Paused. Resume to continue unfinished work." if self.paused else ""
         self.process = None
 
     def request(self, action, kind):
-        if action != "models":
+        if action == "pause":
+            if self.task != "analyze":
+                raise ValueError("There is no analysis to pause.")
+            self.stopping.set()
+            self.message = "Pausing after the current item…"
+            self.store.set_meta("personal_pause", "1")
+            if self.kind == "visual":
+                self.store.set_meta("vision_paused", "1")
+            if self.kind == "faces":
+                self.store.request_build_cancel(FACES_KEY)
+        elif action != "models":
             if self.task or kind not in PACKS or action not in ("install", "analyze"):
                 raise ValueError("Select an available analysis feature.")
+            if action == "analyze":
+                from lifecycle import recover
+                recover(self.store, analysis_only=True)
+                self.store.set_meta("personal_analysis", kind)
+                self.store.set_meta("personal_pause", "0")
+                self.store.set_meta("vision_paused", "0")
+            self.stopping.clear()
+            self.paused = False
             self.kind, self.task, self.received, self.message = kind, action, 0, ""
             threading.Thread(target=self.run, daemon=True).start()
-        return dict(kind=self.kind, task=self.task, received=self.received, message=self.message,
+        return dict(kind=self.kind, paused=self.paused, task=self.task, received=self.received, message=self.message,
                     options={name: dict(size=sum(item[-1] for item in pack),
                                         installed=installed(self.root, name)) for name, pack in PACKS.items()})
 
@@ -136,13 +161,32 @@ class Analysis:
                 self.message = "Download verified. Run analysis when ready."
             else:
                 self.process = subprocess.Popen([sys.executable, "--analyze", self.kind],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                     env=dict(os.environ, HF_HUB_OFFLINE="1", PYINSTALLER_RESET_ENVIRONMENT="1"))
-                if self.process.wait():
+                self.process.stdin.write(b"personal-worker\n")
+                self.process.stdin.flush()
+                code = self.process.wait()
+                self.process.stdin.close()
+                if code or self.stopping.is_set():
                     raise RuntimeError("Worker stopped")
+                self.store.set_meta("personal_analysis", "")
                 self.message = "Analysis complete."
         except Exception:
             self.message = ("Download failed. Check the connection and free space."
                             if self.task == "install" else "Analysis interrupted. Check sources and retry.")
         finally:
+            if self.task == "analyze" and self.stopping.is_set():
+                self.message = "Paused. Resume to continue unfinished work."
+                self.paused = True
             self.process = self.task = None
+
+    def close(self):
+        self.stopping.set()
+        proc = self.process
+        if proc and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()

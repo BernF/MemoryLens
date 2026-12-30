@@ -32,8 +32,14 @@ def main():
     if root.is_symlink() or marker.is_symlink():
         raise ValueError('Invalid personal directory')
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    from lifecycle import lock_catalog, recover, watch_worker
+    worker = len(sys.argv) == 3 and sys.argv[1] == "--analyze"
+    if worker:
+        watch_worker()
+    # Retain the OS lock until the process exits, including on failed startup.
+    owner = lock_catalog(root, "analysis" if worker else "service")
     if not marker.exists():
-        if any(root.iterdir()):
+        if worker or any(path.name != "service.lock" for path in root.iterdir()):
             raise ValueError('Unrecognized data directory')
         with marker.open('x', encoding='ascii') as file:
             file.write(uuid.uuid4().hex)
@@ -42,10 +48,12 @@ def main():
     from folders import Folders
     folders = Folders(server.build_engine('api'))
     from analysis import Analysis, scan
-    if len(sys.argv) == 3 and sys.argv[1] == "--analyze":
+    if worker:
         scan(sys.argv[2], folders.engine)
         return
-    analysis = Analysis(folders.config)
+    recover(folders.store)
+    analysis = Analysis(folders.config, folders.store)
+    folders.resume_import()
     threading.Thread(target=folders.outputs.film_worker, args=(folders.engine,), daemon=True).start()
     with server.ArchiveServer((config.bind, 0), desktop.DesktopHandler) as http:
         port = http.server_port
@@ -61,7 +69,7 @@ def main():
                 for raw in sys.stdin.buffer:
                     try:
                         data = json.loads(raw)
-                        if data["action"] in ("install", "analyze", "models"):
+                        if data["action"] in ("install", "analyze", "models", "pause"):
                             reply = analysis.request(data["action"], data.get("key"))
                         else:
                             reply = folders.request(data)
@@ -71,8 +79,7 @@ def main():
                         reply = {"error": "Folder unavailable. Check access and reconnect."}
                     print(json.dumps(reply), file=pipe, flush=True)
             finally:
-                if analysis.process and analysis.process.poll() is None:
-                    analysis.process.terminate()
+                analysis.close()
                 http.shutdown()
 
         threading.Thread(target=watch_parent, daemon=True).start()
