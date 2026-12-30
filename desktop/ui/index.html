@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>MemoryLens</title>
   <link rel="stylesheet" href="shell.css">
+  <script type="module" src="connect.js"></script>
 </head>
 <body>
   <main>
@@ -12,7 +13,17 @@
       <header><span class="lens" aria-hidden="true"></span>MemoryLens</header>
       <h1>Connect to a family library</h1>
       <p>Your photos and videos stay on the computer hosting your library.</p>
+      <form>
+        <label for="address">Server address</label>
+        <input id="address" type="url" value="http://127.0.0.1:8092" autocomplete="off" required>
+        <label class="remember"><input id="remember" type="checkbox" checked> Remember this library</label>
+        <button type="submit">Connect</button>
+        <p id="message" role="status">Use the private desktop port on this computer.</p>
+        <button id="forget" type="button" hidden>Forget saved library</button>
+      </form>
     </section>
   </main>
+  <aside hidden><span role="status"></span><button id="change">Change server</button></aside>
+  <div id="library"></div>
 </body>
 </html>
