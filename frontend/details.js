@@ -2,7 +2,8 @@
 const mediaDetails = (function detailsPage() {
   const root = document.getElementById('details');
   let state, url, generation = 0, saving = false;
-  const button = (action, label, cls = BTN) =>
+  const viewer = window.libraryMode === 'viewer';
+  const button = (action, label, cls = BTN) => viewer && action !== 'back' ? '' :
     `<button type="button" class="${cls}" data-action="${action}">${L(label)}</button>`;
 
   function close() {
@@ -71,10 +72,10 @@ const mediaDetails = (function detailsPage() {
       ${named.length ? grid(named) : ''}</section>
       <section class="panel"><div class="row"><h2>${L('d.unknown')} (${unknown.length})</h2>
         ${unknown.length ? button('ignore-all','d.bulk') : ''}</div>
-        <p class="mt-2 text-theme-xs text-gray-500 dark:text-gray-400">${L(state.tracks.length || state.ignored.length
+        <p class="mt-2 text-theme-xs text-gray-500 dark:text-gray-400">${viewer && state.tracks.length ? '' : L(state.tracks.length || state.ignored.length
           ? 'd.scope' : state.scanned ? 'd.none' : 'd.pending')}</p>
         ${unknown.length ? grid(unknown) : ''}</section>
-      ${state.ignored.length ? `<details class="panel" ${expanded ? 'open' : ''}>
+      ${!viewer && state.ignored.length ? `<details class="panel" ${expanded ? 'open' : ''}>
         <summary>${L('d.ignored')} (${state.ignored.length})</summary>
         <div class="row mt-2">${button('restore-all','d.all')} ${L('d.hint')}</div>
         ${grid(state.ignored, true)}</details>` : ''}`;

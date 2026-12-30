@@ -70,7 +70,7 @@ function connect(address) {
   $('#message').textContent = 'Checking your library…';
   frame = document.createElement('iframe');
   frame.title = 'MemoryLens library';
-  frame.sandbox = 'allow-scripts allow-same-origin allow-forms allow-modals';
+  frame.sandbox = 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads';
   frame.allow = 'fullscreen; autoplay';
   frame.hidden = true;
   frame.src = origin + '/desktop/connect';

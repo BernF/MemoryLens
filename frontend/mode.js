@@ -13,3 +13,15 @@ window.libraryGrant = fetch('/desktop/mode', {
   if (window === parent) location.replace('/');
   return null;
 });
+
+if (window === parent) {
+  document.addEventListener('DOMContentLoaded', () => {
+    const change = document.querySelector('#libraryModeSwitch');
+    change.textContent = window.libraryMode === 'editor' ? 'Editor ▾' : 'Viewer ▾';
+    change.hidden = false;
+    change.onclick = event => {
+      event.preventDefault();
+      location.reload();
+    };
+  });
+}

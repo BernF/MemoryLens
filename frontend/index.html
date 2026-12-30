@@ -8,6 +8,7 @@
   <script>
     if (window.desktopClient) {
       document.documentElement.classList.add('desktop-client');
+      if (window.libraryMode) document.documentElement.classList.add('library-' + window.libraryMode);
       if (window.personalLibrary) document.documentElement.classList.add('personal-library');
       if (!window.desktopDates) document.documentElement.classList.add('desktop-readonly');
       const bridge = document.createElement('script');
@@ -16,14 +17,20 @@
     }
   </script>
   <style>
-    .desktop-client:not(.personal-library) #personName { display: none !important; }
-    .desktop-readonly [data-action=date],
     .desktop-client div:has(> #basketView) { grid-template-columns: minmax(0,1fr); }
-    .desktop-client :is(#workspaceAdd,#searchAddAll,#mediaAlbumDate,#reviewApprove,#reviewUndo,#basketView,#diskPill,#mediaRescan,#visionPause,#faceScanStart,#faceScanStop,
+    .desktop-client :is(#workspaceAdd,#searchAddAll,#basketView,#diskPill,#mediaRescan,#visionPause,#faceScanStart,#faceScanStop,
+      [data-face-date],[data-tl-unknown],[data-film-music],[data-res-add],a[href="#zadania"],a[href="#logi"]),
+    .desktop-client:not(.library-editor) :is(#peopleSelect,#mediaAlbumDate,#reviewApprove,#reviewUndo,
       #personMerge,#personDissolve,#personDelete,#personHide,label:has(#personGroup),
       [data-face-out],[data-merge-into],[data-sugg-no],[data-sugg-yes],[data-membership],
-      [data-action]:not([data-action=back],[data-action=date]),[data-film-del],[data-film-music],
-      [data-res-add],a[href*="?dl="],a[href="#zadania"],a[href="#logi"]) { display: none !important; }
+      [data-action]:not([data-action=back],[data-action=date]),[data-film-del]),
+    .desktop-readonly [data-action=date],
+    .desktop-client:not(.library-editor):not(.personal-library) #personName,
+    .desktop-client:not(.library-editor):not(.library-viewer) a[href*="?dl="],
+    .library-viewer :is(#faceBar,#visionBar,[data-i18n="people.scent"]) { display:none !important; }
+    #libraryModeSwitch { border-radius: 20px; padding: 5px 12px; color:#4054bf; background:#e9eeff;
+      font-size:13px; font-weight:600; white-space:nowrap; }
+    .dark #libraryModeSwitch { color:#b2c1ff; background:#233057; }
   </style>
   <script>
     if (window.archiveOnly) {
@@ -162,6 +169,7 @@
       </button>
       <h1 id="hdrLoc" class="truncate font-semibold text-gray-800 dark:text-white/90"></h1>
       <div class="ml-auto flex items-center gap-2.5">
+        <a id="libraryModeSwitch" href="/" title="Change mode" hidden></a>
         <select id="workspacePick" data-i18n-title="workspace.label" title="Workspace"
           class="h-9 max-w-[9rem] rounded-lg border border-gray-200 bg-white px-2 text-theme-xs font-medium text-gray-600 dark:border-gray-800 dark:bg-white/[0.06] dark:text-gray-300"></select>
         <button id="workspaceAdd" data-i18n-title="workspace.addTitle" title="New workspace"
