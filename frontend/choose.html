@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open MemoryLens</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui;--ink:#192335;--paper:white;--muted:#596881;--edge:#dce1ed}
+@media(prefers-color-scheme:dark){:root{--ink:#edf1fa;--paper:#172030;--muted:#adb8cf;--edge:#394766}}
+body{display:grid;place-items:center;margin:0;min-height:100vh;background:var(--paper);color:var(--ink)}
+main{width:min(88vw,28rem)} h1{font-size:1.4rem} b{color:#738aff}
+a{display:block;border:1px solid var(--edge);padding:1.25rem;margin:1rem 0;border-radius:1rem;text-decoration:none;color:inherit;font-weight:700}
+a:hover,a:focus-visible{border-color:#617aff} span,p{display:block;color:var(--muted);font-weight:400;font-size:.94rem;margin-top:.4rem}
+[hidden]{display:none}
+</style></head>
+<body><main><b>MemoryLens</b><h1>How would you like to open your library?</h1>
+<a href="/viewer">Viewer<span>Browse, download and make films.</span></a>
+<a hidden id="edit" href="/editor">Editor<span>Organize people, correct dates and manage films.</span></a>
+<p role="status"></p></main>
+<script>
+fetch('/desktop/status').then(r=>r.json()).then(info=>{
+  document.querySelector('#edit').hidden=!info.editing;
+  if(!info.editing) document.querySelector('p').textContent='This connection is Viewer only.';
+}).catch(()=>document.querySelector('p').textContent='Unable to check editing access.');
+</script></body></html>

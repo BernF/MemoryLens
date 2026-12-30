@@ -49,6 +49,8 @@ with tempfile.TemporaryDirectory() as temp:
     def api(path, data=None, playback=False):
         conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=20)
         headers = {"Origin": "http://127.0.0.1:" + port, "Content-Type": "application/json"}
+        if grant:
+            headers["X-MemoryLens-Editor"] = grant
         if playback:
             headers["Range"] = "bytes=0-99"
         conn.request("GET" if data is None else "POST", path,
@@ -67,6 +69,9 @@ with tempfile.TemporaryDirectory() as temp:
         with subprocess.Popen([str(bundle / ("personal" + suffix))], cwd=temp, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
             port, identity = child.stdout.readline().decode().split()
+            assert send("mode", key="editor")["editing"]
+            grant = None
+            grant = api("/desktop/mode", {"mode": "editor"})["key"]
             if step == 0:
                 key = send("select", path=str(src))["key"]
                 send("preview", key=key, exclude=[])

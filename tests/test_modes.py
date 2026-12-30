@@ -62,3 +62,15 @@ def test_viewer_and_editor(library):
     assert call("/desktop/mode", {"mode": "editor"})[0] == 403
     assert call("/api/media/1/date", key=key)[0] == 403
     engine.media_set_date.assert_called_once()
+
+
+def test_browser_chooser(library):
+    listener, _, call = library
+    assert b'Open MemoryLens' in call("/", method="GET")[1]
+    assert b'window.libraryMode' in call("/api/ui.js", method="GET")[1]
+    assert call("/viewer", method="GET")[0] == 200
+    assert call("/editor", method="GET")[0] == 200
+    assert listener.edit_key.encode() not in call("/desktop/status", method="GET")[1]
+    listener.edit_key = None
+    assert call("/editor", method="GET")[0] == 403
+    assert call("/viewer", method="GET")[0] == 200

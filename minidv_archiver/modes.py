@@ -36,6 +36,14 @@ class LibraryHandler(desktop.DesktopHandler):
         if not self.trusted():
             return self.deny()
         path = urlsplit(self.path).path
+        if path == "/":
+            return self.static("/choose.html")
+        if path in ("/viewer", "/editor"):
+            if path == "/editor" and not self.server.edit_key:
+                return self.deny()
+            return self.static("/")
+        if path == "/api/ui.js":
+            return self.static("/mode.js")
         if path == "/desktop/status":
             return self.json({"type": "memorylens-library", "protocol": 1,
                               "library": self.server.library, "modes": True,

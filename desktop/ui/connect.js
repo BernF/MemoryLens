@@ -2,14 +2,14 @@ import { endpoint, identify } from './protocol.mjs';
 
 const $ = selector => document.querySelector(selector);
 const key = 'memorylens.connection.v1';
-let saved, frame, origin, timer, retry, expected;
+let mode, saved, frame, origin, timer, retry, expected;
 const modeKey = 'memorylens.mode.v1';
 const invoke = window.__TAURI__?.core.invoke;
 let available = false, personal = false, generation = 0;
 try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
 function reset() {
   generation++;
-  $('#personal').disabled = false;
+  $('#viewer').disabled = $('#editor').disabled = false;
   $('#shared').disabled = false;
   clearTimeout(timer);
   clearTimeout(retry);
@@ -29,34 +29,36 @@ function fail(message, reconnect = false) {
 }
 function choose() {
   reset();
-  personal = false;
-  expected = saved?.library;
-  $('#choice').hidden = !available;
-  $('#connection').hidden = available;
+  mode = null;
+  expected = personal ? null : saved?.library;
+  $('#choice').hidden = false;
+  $('#connection').hidden = true;
+  $('#location').textContent = personal ? 'This computer' : $('#address').value;
   $('#message').textContent = '';
 }
 function shared() {
   reset();
-  personal = false;
-  expected = saved?.library;
+  $('#personal').hidden = !available;
   $('#choice').hidden = true;
   $('#connection').hidden = false;
-  $('#back').hidden = !available;
-  $('#message').textContent = 'Use the private desktop port on this computer.';
+  $('#back').hidden = !personal && !saved;
+  $('#message').textContent = 'Enter the address shown on your library host.';
 }
 async function openPersonal() {
   reset();
   const request = generation;
   personal = true;
-  $('#personal').disabled = $('#shared').disabled = true;
-  $('#message').textContent = 'Opening your personal library…';
+  $('#viewer').disabled = $('#editor').disabled = $('#shared').disabled = true;
+  $('#message').textContent = 'Opening your library…';
   try {
     const [port, library] = await invoke('start_personal');
+    if (request !== generation) return;
+    await invoke('folders', {action: 'mode', key: mode});
     if (request !== generation) return;
     expected = library;
     connect('http://127.0.0.1:' + port);
   } catch {
-    if (request === generation) fail('Could not open your personal library. Check storage and installation.');
+    if (request === generation) fail('Could not open your library. Check storage and installation.');
   }
 }
 function connect(address) {
@@ -64,7 +66,7 @@ function connect(address) {
   origin = endpoint(address || $('#address').value);
   if (!origin) return fail('Enter a private address such as http://127.0.0.1:8092.');
   if (!personal) $('#address').value = origin;
-  $('button[type=submit]').disabled = true;
+  $('#viewer').disabled = $('#editor').disabled = $('#shared').disabled = true;
   $('#message').textContent = 'Checking your library…';
   frame = document.createElement('iframe');
   frame.title = 'MemoryLens library';
@@ -83,7 +85,11 @@ window.addEventListener('message', event => {
   clearTimeout(timer);
   expected = event.data.library;
   if (event.data.probe) {
-    frame.contentWindow.postMessage('memorylens-open', origin);
+    if (!event.data.modes) return fail('Update the library host to support Viewer and Editor.');
+    if (mode === 'editor' && !event.data.editing) return fail('Editing is disabled on this host. Choose Viewer.');
+    frame.src = origin + '/' + mode;
+    timer = setTimeout(() => fail('Could not open the library.'), 15000);
+    return;
   } else if (frame.hidden) {
     if (!personal) saved = $('#remember').checked ? {origin, library: expected} : null;
     try {
@@ -96,39 +102,52 @@ window.addEventListener('message', event => {
     } catch {}
     $('main').hidden = true;
     $('aside').hidden = frame.hidden = false;
-    $('#analysis').hidden = $('#manage').hidden = !personal;
-    $('aside span').textContent = personal ? 'Personal library · This computer' : 'Connected · ' + origin;
+    $('#analysis').hidden = $('#manage').hidden = !personal || mode !== 'editor';
+    $('aside span').textContent = (mode === 'editor' ? 'Editor' : 'Viewer') + ' · ' + (personal ? 'This computer' : origin);
   }
   timer = setTimeout(() => fail('Connection lost. Retrying…', true), 18000);
 });
-$('form').onsubmit = e => { e.preventDefault(); connect(); };
-$('#address').oninput = () => {
-  reset();
-  $('#message').textContent = 'Connect when ready.';
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const address = endpoint($('#address').value);
+  if (!address) return fail('Check the library address.');
+  $('#address').value = address;
+  if (saved?.origin !== address) saved = null;
+  personal = false;
+  choose();
 };
-$('#change').onclick = choose;
-$('#back').onclick = choose;
-$('#personal').onclick = openPersonal;
+$('#change').onclick = () => {
+  if (personal) invoke('folders', {action:'mode', key:'viewer'}).catch(() => {});
+  choose();
+};
+$('#back').onclick = () => {
+  if (saved) $('#address').value = saved.origin;
+  choose();
+};
+$('#personal').onclick = () => { personal = true; choose(); };
 $('#shared').onclick = shared;
+for (const value of ['viewer', 'editor']) {
+  $('#' + value).onclick = () => {
+    mode = value;
+    if (personal) openPersonal();
+    else connect();
+  };
+}
 $('#forget').onclick = () => {
   try { localStorage.removeItem(key); } catch {}
   saved = expected = null;
   fail('Connection forgotten on this computer.');
 };
 async function initialize() {
-  let mode;
+  let locationType;
   try { available = await invoke('personal_available'); } catch {}
-  try { mode = localStorage.getItem(modeKey); } catch {}
+  try { locationType = localStorage.getItem(modeKey); } catch {}
   if (saved?.library && typeof saved.origin === 'string' && endpoint(saved.origin)) {
     $('#address').value = saved.origin;
   } else saved = null;
-  if (available && (mode === 'personal' || !saved)) {
-    choose();
-    if (mode === 'personal') await openPersonal();
-  } else {
-    shared();
-    if (saved) connect();
-  }
+  personal = available && (locationType === 'personal' || !saved);
+  if (personal || saved) choose();
+  else shared();
 }
 initialize();
 

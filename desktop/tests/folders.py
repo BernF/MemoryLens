@@ -36,6 +36,7 @@ with tempfile.TemporaryDirectory() as temp:
         with subprocess.Popen([str(program)], cwd=temp, env=env, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as child:
             port, _ = child.stdout.readline().decode().split()
+            assert send("mode", key="editor")["editing"]
             if attempt:
                 assert len(send("status")["folders"]) == 2
                 break
