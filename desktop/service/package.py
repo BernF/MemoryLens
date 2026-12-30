@@ -1,0 +1,32 @@
+"""Build a local, unredistributed service using explicitly supplied media tools."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+here = Path(__file__).resolve().parent
+repo = here.parents[1]
+dist = here.parent / 'dist'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('tools', type=Path, help='Directory containing FFmpeg and FFprobe')
+args = parser.parse_args()
+suffix = '.exe' if os.name == 'nt' else ''
+binaries = [args.tools.resolve() / (name + suffix) for name in ('ffmpeg', 'ffprobe')]
+for program in binaries:
+    subprocess.run([str(program), '-version'], check=True, timeout=10, stdout=subprocess.DEVNULL)
+if 'libx264 ' not in subprocess.check_output([str(binaries[0]), '-hide_banner', '-encoders'],
+                                             text=True, timeout=10):
+    parser.error('Current rendering requires libx264')
+dist.mkdir(exist_ok=True)
+subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir',
+                '--noupx', '--name', 'personal', '--paths', str(repo),
+                '--add-data', f'{repo / "frontend"}:frontend',
+                '--collect-data', 'tzdata', '--hidden-import', 'PIL.Image',
+                '--specpath', str(dist), '--workpath', str(dist / 'build'),
+                '--distpath', str(dist), str(here / 'personal.py')], check=True, cwd=dist)
+tools = dist / 'personal' / 'tools'
+tools.mkdir(exist_ok=True)
+for program in binaries:
+    shutil.copy2(program, tools / program.name)

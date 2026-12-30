@@ -97,3 +97,35 @@ matching phrase and finished film ID on each side. Omit the film option
 to check search and playback alone. Matching digests compare the library,
 top speech matches and initial byte ranges. The check also requires settings
 to be denied. It cannot verify decoding, so still play the match in both apps.
+
+## Personal service development builds
+
+The normal build remains a client. The optional `personal` feature starts
+a private child only on request. It serves the desktop interface on an
+ephemeral loopback port and exits when its parent closes the input pipe.
+It has a separate MemoryLens-Dev/Personal directory in local application
+data. The API role starts without scanning or capture workers.
+
+Build on each target OS in an isolated Python 3.13 environment with
+PyInstaller 6.22.3, Pillow and tzdata installed. From `desktop/`, run
+`python service/package.py MEDIA_TOOLS`, substituting the directory of
+trusted self-contained ffmpeg and ffprobe executables for that platform.
+The local renderer needs an FFmpeg build with libx264. Keep these tools
+outside version control. The generated service under `dist/personal`
+includes Python, the interface and the two media tools.
+
+Run `python tests/service.py` and
+`cargo test --locked --test child -- --ignored` to check the local package.
+Build with `./build-mac.sh --personal` or `.\build-windows.ps1 -Personal`.
+On Windows keep the executable and personal directory together in dist.
+On macOS the application bundle contains both. Signing is deferred.
+
+### Release requirement
+
+These are private development packages. Do not upload or distribute them.
+Before distributing installers, record exact tool versions, source and
+checksums, build flags, dependencies and license notices for every target.
+Review the [FFmpeg licensing guidance](https://ffmpeg.org/legal.html)
+for the selected libx264 build and arrange corresponding source, patches
+and reproducible build instructions for the shipped binaries. Verify the
+distribution terms for all bundled components before signing a release.
