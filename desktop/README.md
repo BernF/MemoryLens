@@ -40,3 +40,15 @@ to the LAN or the internet for this phase. The desktop listener trusts local
 clients and allows film creation. The host and origin checks are not accounts
 or access control for an untrusted network. In a VM use a private forward to
 the desktop port only, preserving the same port number on both ends.
+
+## Mac development build
+
+Install Tauri CLI 2 using Cargo or add the Tauri CLI executable to PATH.
+Run `./build-mac.sh` from this directory and open
+`target/debug/bundle/macos/MemoryLens.app`. This is a local development
+bundle. Signing and distribution are separate release work.
+
+Connect to the private port, run a spoken-word search and open a timestamp.
+If WebKit pauses at the match, press Play. Verify that changing the server
+returns to the local connection screen and restarting the app reconnects to
+the same development library.
