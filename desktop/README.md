@@ -252,3 +252,26 @@ Before using a network library, check the picker with a connected share,
 preview an excluded subfolder, then disconnect and reconnect the share.
 Local folder simulations cannot verify operating system credentials or
 network reconnect behavior. Use a disposable share for this check.
+
+### Verify mode isolation before sharing real media
+
+Run `python tests/standalone.py` with the packaged service. Its temporary
+library starts with editing disabled. It checks simultaneous reads during
+a date correction, denied Viewer edits, film creation without an Editor
+grant, expired access after changing mode or restarting, and original hashes.
+
+For a manual two-device check, use a disposable catalog containing only
+generated files. Never enable sharing on a real library for this check.
+
+1. On the host, choose Editor and verify the sharing control is off.
+2. Select a trusted interface and start Viewer-only sharing. Open the address
+   in a second browser and the desktop client. Confirm that both can search,
+   play, download and make a film. Neither should offer catalog edits.
+3. Stop sharing and confirm both clients lose access. Restart sharing with
+   editing explicitly enabled. Open one Viewer and one Editor concurrently.
+   Correct a sample date in Editor and refresh Viewer. Confirm the update
+   without giving Viewer any editing controls.
+4. Switch the host to Viewer and verify clients lose access. Reopen the app
+   and confirm the location is remembered, the mode is requested again and
+   sharing is off. Verify the source hashes and remove only the disposable
+   fixture when finished.

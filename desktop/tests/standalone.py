@@ -1,4 +1,5 @@
 """Offline desktop workflow using temporary files and synthetic face associations."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
 import json
@@ -46,11 +47,11 @@ with tempfile.TemporaryDirectory() as temp:
     def hashes():
         return {p.name: hashlib.sha256(p.read_bytes()).digest() for p in src.iterdir()}
 
-    def api(path, data=None, playback=False):
+    def api(path, data=None, playback=False, *, editor=None, denied=False):
         conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=20)
         headers = {"Origin": "http://127.0.0.1:" + port, "Content-Type": "application/json"}
-        if grant:
-            headers["X-MemoryLens-Editor"] = grant
+        if editor:
+            headers["X-MemoryLens-Editor"] = editor
         if playback:
             headers["Range"] = "bytes=0-99"
         conn.request("GET" if data is None else "POST", path,
@@ -58,6 +59,9 @@ with tempfile.TemporaryDirectory() as temp:
         response = conn.getresponse()
         body = response.read()
         conn.close()
+        if denied:
+            assert response.status == 403, response.status
+            return
         if playback:
             assert response.status == 206 and len(body) == 100
             return
@@ -69,9 +73,14 @@ with tempfile.TemporaryDirectory() as temp:
         with subprocess.Popen([str(bundle / ("personal" + suffix))], cwd=temp, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
             port, identity = child.stdout.readline().decode().split()
+            assert "error" in send("select", path=str(src))
+            api("/desktop/mode", {"mode": "editor"}, denied=True)
+            if step:
+                api("/api/media/1/date", {"date": None}, editor=grant, denied=True)
             assert send("mode", key="editor")["editing"]
-            grant = None
+            assert not send("networks")["active"]
             grant = api("/desktop/mode", {"mode": "editor"})["key"]
+            assert api("/desktop/mode", {"mode": "viewer"}) == {"mode": "viewer"}
             if step == 0:
                 key = send("select", path=str(src))["key"]
                 send("preview", key=key, exclude=[])
@@ -86,7 +95,16 @@ with tempfile.TemporaryDirectory() as temp:
                                   SELECT 1,'default','@media',id,zeroblob(512),'[0]' FROM media""")
                 db.close()
                 person = api("/api/persons/1")
-                api("/api/persons/1", {"name": "Example", "membership": person["membership"]})
+                rename = {"name": "Example", "membership": person["membership"]}
+                api("/api/persons/1", rename, denied=True)
+                api("/api/persons/1", rename, editor=grant)
+                with ThreadPoolExecutor(max_workers=4) as clients:
+                    reads = [clients.submit(api, "/api/persons/1") for _ in range(3)]
+                    write = clients.submit(api, "/api/media/1/date", {"date": "2005-06-01"}, editor=grant)
+                    api("/api/media/1/date", {"date": None}, denied=True)
+                    assert all(read.result()["name"] == "Example" for read in reads)
+                    assert write.result()["date"] == "2005-06-01"
+                assert api("/api/media/1/details")["media"]["date"] == "2005-06-01"
                 assert api("/api/vision/search", {"with": [1]})["total"] == 6
                 offline = destination.rename(home / "offline")
                 api("/api/persons/1/memories", {"title": "Example film", "sources": ["photo"], "length": "short"})
@@ -103,7 +121,10 @@ with tempfile.TemporaryDirectory() as temp:
                 api(film["url"], playback=True)
                 subprocess.run([str(bundle / "tools" / ("ffprobe" + suffix)), "-v", "error",
                                 str(next(destination.rglob("*.mp4")))], check=True, timeout=15)
+            assert not send("mode", key="viewer")["editing"]
+            api("/api/media/1/date", {"date": None}, editor=grant, denied=True)
+            assert "error" in send("networks")
             child.stdin.close()
             assert child.wait(timeout=10) == 0
     assert before == hashes()
-    print("Offline naming, people search, queued film restart, playback and originals OK")
+    print("Concurrent modes, expired editing access, people search, queued film restart, playback and originals OK")
