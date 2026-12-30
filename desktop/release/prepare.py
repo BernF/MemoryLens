@@ -5,6 +5,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from portable import manifest, media_source
+import native_review
 
 
 def check(folder, target, filename):
@@ -17,6 +18,8 @@ def check(folder, target, filename):
         for archive in (bundle, sources):
             if archive.testzip() or len(archive.namelist()) != len(set(archive.namelist())):
                 raise ValueError("Corrupt or duplicate ZIP entries")
+        if not mac:
+            native_review.check(bundle, target)
         bundle.getinfo(prefix + ("memorylens-desktop" if mac else "MemoryLens.exe"))
         bundle.getinfo(runtime + "personal/personal" + ("" if mac else ".exe"))
         if sources.read("BUILD.txt").decode().strip() != f"bash media-tools.sh {target} output":

@@ -185,3 +185,31 @@ outer app only. This supplies a local integrity seal without publisher
 identity or notarization. After extraction run
 `codesign --verify --deep --strict MemoryLens.app` and confirm the relative
 link still resolves before opening the application.
+
+## Windows native review
+
+Keep Visual C++ runtime DLLs and redistributable installers out of the
+download. Point users to [Microsoft's runtime download](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+as a separate prerequisite. An installed compiler does not establish
+[redistribution rights](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution).
+
+Put the LLVM-MinGW bin directory on PATH. Run this against each private ZIP
+with the matching target. Keep the JSON inventory outside the release folder.
+
+```sh
+python desktop/release/native_review.py windows-x64 preview.zip > inventory.json
+```
+
+Preparation rejects known runtime filenames (including wheel-specific
+names) and incompatible PE formats. An ARM64 machine can run hybrid DLLs
+in an emulated x64 process, so a successful launch there is insufficient.
+Review remaining file hashes, provenance, embedded libraries and license
+terms separately. Filename checks cannot establish distribution rights.
+
+The current NumPy wheels import a renamed MSVCP library from both the core
+and FFT extensions. Removing that DLL alone breaks analysis. Require a
+build linked to the standard system runtime and verify both extensions,
+analysis and media operations on clean Windows ARM64 and native x64
+before clearing these targets. Review CTranslate2 dependencies separately,
+including OpenMP and any unused GPU libraries. Also review static OpenCV
+components on macOS. Keep all previews private while review is incomplete.
