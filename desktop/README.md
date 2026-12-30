@@ -285,3 +285,43 @@ and visible window title in `tauri.conf.json`. From the repository root run
 `python3 desktop/preview.py --tag v0.1.0` with the intended tag (Python 3.11+).
 The command checks for mismatches and prints the prerelease metadata and
 expected ZIP filenames. It does not create a tag or publish files.
+
+### Replacing a standalone preview and recovering a catalog
+
+Quit MemoryLens before replacing the application. Keep the same OS account and
+replace the entire app or extracted folder, including its bundled service. Keep
+the previous download until you have reopened the library. Do not put a catalog
+or originals in the application folder.
+
+The current personal data directory stays at
+`~/Library/Application Support/MemoryLens-Dev/Personal` on macOS or
+`%LOCALAPPDATA%\MemoryLens-Dev\Personal` on Windows. This preserves existing
+development libraries. Search indexes, models, thumbnails and catalog data stay
+there. Outputs can also be on separately chosen drives. Desktop connection
+preferences are stored separately by the webview.
+
+Before opening a pre-preview catalog or applying a changed schema, the host
+saves a verified copy under `Personal/backups/<UTC time>-<id>/`. Allow room
+for another copy of the databases. A failed backup blocks startup. Check free
+space and write access before retrying. An unchanged schema needs no new copy.
+Developers should increase `REVISION` in `service/upgrade.py` for incompatible
+changes or data transformations, even when the SQL declarations stay the same.
+
+To roll back on the same computer:
+
+1. Quit the app and keep a separate copy of the entire Personal directory.
+   Use the previous matching application build. Restoring loses catalog edits
+   made after the snapshot.
+2. Choose a completed backup for that library from before the upgrade.
+   Ignore folders starting with `.partial-`. Confirm `personal.id` matches.
+3. Move the current `jobs.db`, `vision.db`, `speech.db` and all their
+   `-wal`, `-shm` and `-journal` files out of `Personal/state`. Move
+   `Personal/catalog-schema.json` aside too. Keep other data in place.
+4. Copy the saved databases together into `Personal/state`. Optional analysis
+   databases may be absent. Copy the saved schema file into Personal if present.
+   Reopen and verify your sources, names and dates before resuming work.
+
+Snapshots contain private catalog data and library identity. They exclude
+originals, models, thumbnails, generated files and webview preferences.
+Back up originals, outputs and the whole closed library separately on another
+drive. This procedure applies only to standalone libraries.

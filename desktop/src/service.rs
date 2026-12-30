@@ -65,9 +65,10 @@ impl Service {
             }
         });
         let failure = || io::Error::other("Personal service did not start");
+        // Large catalogs may need a verified pre-migration snapshot.
         let line = service
             .replies
-            .recv_timeout(Duration::from_secs(30))
+            .recv_timeout(Duration::from_secs(600))
             .map_err(|_| failure())?;
         let (port, id) = line.split_once(' ').ok_or_else(failure)?;
         service.port = port.parse().map_err(|_| failure())?;
