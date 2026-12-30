@@ -9,6 +9,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 import media_source
 import notices
+import covered
 import native_notices
 import privacy
 
@@ -76,6 +77,7 @@ def package(target, app, service, media, output, profiles, audit, cache, native)
             if media_source.digest(copy) != media_source.digest(tool):
                 raise ValueError("Media tool mismatch")
         notices.write(audit, cache, target, runtime, root / "THIRD-PARTY-NOTICES")
+        covered.write(root / "Dependency-Sources", target, cache, notices.supplement)
         licenses = root / "Licenses"
         licenses.mkdir()
         native_notices.write(native, target, licenses / "native")
@@ -90,6 +92,7 @@ def package(target, app, service, media, output, profiles, audit, cache, native)
             "Unsigned local evaluation only. Do not redistribute. Respect OS warnings.\n"
             "Quit before replacing the whole application folder. Preserve your library data.\n"
             "No installer or automatic updates. Analysis models download separately.\n"
+            "See Dependency-Sources for MPL source archives, patches and applicable SDK notices.\n"
             f"FFmpeg and FFprobe (GPL v2 or later) source and build files in {source}\n",
             encoding="utf-8")
         inspect(root, profiles)

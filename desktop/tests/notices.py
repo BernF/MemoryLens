@@ -9,9 +9,36 @@ import hashlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
 import notices
+import covered
 
 
 class Notices(unittest.TestCase):
+    def test_dependency_sources(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        def sample(files):
+            stream = BytesIO()
+            with ZipFile(stream, "w") as archive:
+                for name, data in files.items():
+                    archive.writestr("MemoryLens/Dependency-Sources/" + name, data)
+            return ZipFile(stream)
+
+        digest = hashlib.sha256(b"original").hexdigest()
+        with patch.object(covered, "SOURCES", {"file.crate": {"sha256": digest}}), \
+                patch.object(covered, "TEXTS", {"LICENSE.txt": digest}):
+            files = {"file.crate": b"original", "README.txt": covered.GUIDE.encode()}
+            with sample(files) as archive:
+                covered.verify(archive, "macos-arm64")
+                with self.assertRaises(ValueError):
+                    covered.verify(archive, "windows-arm64")
+            files["WebView2-LICENSE.txt"] = b"original"
+            with sample(files) as archive:
+                covered.verify(archive, "windows-x64")
+            files["file.crate"] = b"changed"
+            with sample(files) as archive, self.assertRaises(ValueError):
+                covered.verify(archive, "windows-x64")
+
     def test_inventory(self):
         with tempfile.TemporaryDirectory() as folder:
             audit = Path(folder)
