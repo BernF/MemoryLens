@@ -18,6 +18,7 @@ function reset() {
   $('main').hidden = false;
   $('aside').hidden = true;
   $('#sources').close();
+  $('#models').close();
   $('button[type=submit]').disabled = false;
   $('#forget').hidden = !saved && !expected;
 }
@@ -95,7 +96,7 @@ window.addEventListener('message', event => {
     } catch {}
     $('main').hidden = true;
     $('aside').hidden = frame.hidden = false;
-    $('#manage').hidden = !personal;
+    $('#analysis').hidden = $('#manage').hidden = !personal;
     $('aside span').textContent = personal ? 'Personal library · This computer' : 'Connected · ' + origin;
   }
   timer = setTimeout(() => fail('Connection lost. Retrying…', true), 18000);
@@ -216,3 +217,60 @@ for (const [button, action] of [['pick','select'], ['preview','preview'], ['impo
 for (const action of ['films', 'copies', 'convert', 'skip']) {
   $('#' + action).onclick = () => manage(action);
 }
+
+const models = $('#models');
+const modelLabels = {faces: 'Faces · YuNet and SFace', visual: 'Visual search · SigLIP 2', speech: 'Speech · Large v3 Turbo'};
+let modelTimer;
+async function analysis(action = 'models', key = null) {
+  clearTimeout(modelTimer);
+  const notice = $('#modelMessage');
+  const progress = $('#modelProgress');
+  for (const b of $('#packs').querySelectorAll('button')) b.disabled = true;
+  try {
+    const state = await invoke('folders', {action, key});
+    if (!models.open) return;
+    if (state.error) throw new Error(state.error);
+    const rows = [];
+    for (const [kind, pack] of Object.entries(state.options)) {
+      const row = document.createElement('div');
+      const name = document.createElement('strong');
+      const details = document.createElement('small');
+      name.textContent = modelLabels[kind];
+      details.textContent = (pack.installed ? 'Installed · ' : '') + Math.ceil(pack.size / 1000000).toLocaleString() + ' MB';
+      row.append(name, details);
+      const button = document.createElement('button');
+      button.disabled = Boolean(state.task);
+      button.textContent = pack.installed ? 'Run analysis' : 'Download';
+      button.onclick = () => analysis(pack.installed ? 'analyze' : 'install', kind);
+      row.append(button);
+      if (pack.installed && state.kind === kind && state.message.includes('interrupted')) {
+        const repair = document.createElement('button');
+        repair.textContent = 'Verify and repair';
+        repair.onclick = () => analysis('install', kind);
+        row.append(repair);
+      }
+      rows.push(row);
+    }
+    $('#packs').replaceChildren(...rows);
+    progress.hidden = !state.task;
+    notice.textContent = state.message;
+    if (state.task) {
+      const downloading = state.task === 'install';
+      const label = modelLabels[state.kind];
+      if (downloading) {
+        progress.max = state.options[state.kind].size;
+        progress.value = state.received;
+        notice.textContent = `Downloading ${label} · ${Math.floor(100 * progress.position)}%`;
+      } else {
+        progress.removeAttribute('value');
+        notice.textContent = `Analyzing · ${label}`;
+      }
+      modelTimer = setTimeout(() => analysis(), 1000);
+    }
+  } catch (error) {
+    notice.textContent = error.message || String(error);
+  }
+}
+$('#analysis').onclick = () => { models.showModal(); analysis(); };
+$('#dismiss').onclick = () => models.close();
+models.onclose = () => clearTimeout(modelTimer);

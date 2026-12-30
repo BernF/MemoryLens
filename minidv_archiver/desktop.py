@@ -15,6 +15,7 @@ READ = re.compile(
     r"|memories(?:/[0-9]+/(?:file|poster))?)"
 )
 FILM = re.compile(r"/api/persons/[0-9]+/memories(?:/preview)?")
+PERSON = re.compile(r"/api/persons/[0-9]+")
 DATE = re.compile(r"/api/media/[0-9]+/date")
 
 
@@ -48,6 +49,8 @@ class DesktopHandler(server.Handler):
                               "library": self.server.library})
         if path == "/api/ui.js":
             data = b"window.archiveOnly=true;window.desktopClient=true;"
+            if getattr(self.server, "personal", False):
+                data += b"window.personalLibrary=true;"
             if self.server.allow_dates:
                 data += b"window.desktopDates=true;"
             self.send_response(200)
@@ -72,7 +75,8 @@ class DesktopHandler(server.Handler):
                 or self.headers.get_content_type() != "application/json"
                 or self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1):
             return self.deny()
-        if not (path == "/api/vision/search" or FILM.fullmatch(path) or
+        naming = getattr(self.server, "personal", False) and PERSON.fullmatch(path)
+        if not (naming or path == "/api/vision/search" or FILM.fullmatch(path) or
                 (self.server.allow_dates and DATE.fullmatch(path))):
             return self.deny()
         try:
@@ -82,6 +86,11 @@ class DesktopHandler(server.Handler):
         except (ValueError, RecursionError):
             return self.deny()
         if not isinstance(self.payload, dict):
+            return self.deny()
+        if naming and (set(self.payload) != {"name", "membership"}
+                       or not isinstance(self.payload["name"], str)
+                       or not isinstance(self.payload["membership"], str)
+                       or not self.payload["membership"]):
             return self.deny()
         if DATE.fullmatch(path) and (self.payload.get("whole") or "date" not in self.payload):
             return self.deny()

@@ -100,6 +100,15 @@ def model_dir(config) -> Path:
 
 
 def ensure_models(config, log=lambda m: None) -> dict[str, Path]:
+    if getattr(config, "runtime", "") == "standalone":
+        files = {}
+        for key in ("detector", "recognizer"):
+            name, _, digest = face_models.MODELS[key]
+            path = model_dir(config) / name
+            if not path.is_file() or face_models._sha256(path) != digest:
+                raise RuntimeError("Install the desktop face models first.")
+            files[key] = path
+        return files
     return face_models.fetch(model_dir(config), log)
 
 
@@ -372,7 +381,8 @@ def run_scan(config, store, build: dict, log=lambda m: None) -> dict:
         last_check = 0.0
 
     todo = pending_scenes(config, store)
-    needs_models = todo or store.face_scenes_to_refine(face_models.REFINE_TAG)
+    personal = getattr(config, "runtime", "") == "standalone"
+    needs_models = todo or (not personal and store.face_scenes_to_refine(face_models.REFINE_TAG))
     analyzer = None
     if needs_models:
         paths = ensure_models(config, log)
@@ -417,6 +427,11 @@ def run_scan(config, store, build: dict, log=lambda m: None) -> dict:
                 thumb_path(config, tid).write_bytes(t["jpg"])
         stats["faces"] += len(tracks)
         stats["scenes"] += 1
+
+    if personal:
+        # SFace centroids are assigned above. Never mix them with ArcFace embeddings.
+        save(1, total, total, "Done", force=True)
+        return stats
 
     # ---- 2: refinement (ArcFace on the best views of every new track) ----
     if analyzer is not None:

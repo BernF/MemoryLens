@@ -41,10 +41,16 @@ def main():
     server.CONFIG = config
     from folders import Folders
     folders = Folders(server.build_engine('api'))
+    from analysis import Analysis, scan
+    if len(sys.argv) == 3 and sys.argv[1] == "--analyze":
+        scan(sys.argv[2], folders.engine)
+        return
+    analysis = Analysis(folders.config)
     threading.Thread(target=folders.outputs.film_worker, args=(folders.engine,), daemon=True).start()
     with server.ArchiveServer((config.bind, 0), desktop.DesktopHandler) as http:
         port = http.server_port
         http.library = identity
+        http.personal = True
         http.allow_dates = True
         http.desktop_host = f'127.0.0.1:{port}'
         print(f'{port} {identity}', flush=True)
@@ -54,13 +60,19 @@ def main():
             try:
                 for raw in sys.stdin.buffer:
                     try:
-                        reply = folders.request(json.loads(raw))
+                        data = json.loads(raw)
+                        if data["action"] in ("install", "analyze", "models"):
+                            reply = analysis.request(data["action"], data.get("key"))
+                        else:
+                            reply = folders.request(data)
                     except (ValueError, RuntimeError) as exc:
                         reply = {"error": str(exc)}
                     except Exception:
                         reply = {"error": "Folder unavailable. Check access and reconnect."}
                     print(json.dumps(reply), file=pipe, flush=True)
             finally:
+                if analysis.process and analysis.process.poll() is None:
+                    analysis.process.terminate()
                 http.shutdown()
 
         threading.Thread(target=watch_parent, daemon=True).start()
@@ -68,4 +80,6 @@ def main():
 
 
 if __name__ == '__main__':
+    import multiprocessing
+    multiprocessing.freeze_support()
     main()

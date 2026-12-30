@@ -57,3 +57,15 @@ def test_desktop_access(client):
     assert request("/api/media/1/date", "POST", '{"date":null,"whole":true}')[0] == 403
     assert request("/api/media/1/date", "POST", '{"date":"2001-01-01"}')[0] == 200
     engine.media_set_date.assert_called_once_with(1, "2001-01-01", whole=False)
+
+
+def test_personal_naming_is_separate_from_shared_access(client):
+    listener, engine, request = client
+    engine.update_person.return_value = {"id": 1}
+    payload = '{"name":"Sample","membership":"revision"}'
+    assert request("/api/persons/1", "POST", payload)[0] == 403
+    listener.personal = True
+    assert request("/api/persons/1", "POST", '{"name":"Sample"}')[0] == 403
+    assert request("/api/persons/1", "POST", '{"hidden":true}')[0] == 403
+    assert request("/api/persons/1", "POST", payload)[0] == 200
+    engine.update_person.assert_called_once_with(1, name="Sample", hidden=None, group=None, membership="revision")

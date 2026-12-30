@@ -61,3 +61,9 @@ dialog hr { border: 0; border-top: 1px solid var(--edge); margin: 16px 0; }
 #convert { background: #4459eb; color: white; padding: 10px 16px; }
 #copyPath, #filmPath { margin-bottom: 0; }
 #estimate { color: inherit; }
+#analysis { margin-right: 12px; }
+#packs > div { display: grid; grid-template-columns: 1fr auto; padding: 14px 0; border-top: 1px solid var(--edge); }
+#packs small { color: var(--muted); grid-column: 1; }
+#packs button { grid-column: 2; margin: 0; }
+#packs button:first-of-type { grid-row: 1 / span 2; }
+#modelProgress { width: 100%; accent-color: #4459eb; }

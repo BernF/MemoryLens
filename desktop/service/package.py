@@ -24,6 +24,9 @@ subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir',
                 '--noupx', '--name', 'personal', '--paths', str(repo),
                 '--add-data', f'{repo / "frontend"}:frontend',
                 '--collect-data', 'tzdata', '--hidden-import', 'PIL.Image',
+                '--collect-all', 'ctranslate2', '--collect-all', 'faster_whisper',
+                '--collect-data', 'certifi', '--copy-metadata', 'tokenizers',
+                '--copy-metadata', 'huggingface_hub',
                 '--specpath', str(dist), '--workpath', str(dist / 'build'),
                 '--distpath', str(dist), str(here / 'personal.py')], check=True, cwd=dist)
 tools = dist / 'personal' / 'tools'

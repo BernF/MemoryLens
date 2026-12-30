@@ -8,6 +8,7 @@
   <script>
     if (window.desktopClient) {
       document.documentElement.classList.add('desktop-client');
+      if (window.personalLibrary) document.documentElement.classList.add('personal-library');
       if (!window.desktopDates) document.documentElement.classList.add('desktop-readonly');
       const bridge = document.createElement('script');
       bridge.src = '/desktop.js';
@@ -15,10 +16,11 @@
     }
   </script>
   <style>
+    .desktop-client:not(.personal-library) #personName { display: none !important; }
     .desktop-readonly [data-action=date],
     .desktop-client div:has(> #basketView) { grid-template-columns: minmax(0,1fr); }
     .desktop-client :is(#workspaceAdd,#searchAddAll,#mediaAlbumDate,#reviewApprove,#reviewUndo,#basketView,#diskPill,#mediaRescan,#visionPause,#faceScanStart,#faceScanStop,
-      #personName,#personMerge,#personDissolve,#personDelete,#personHide,label:has(#personGroup),
+      #personMerge,#personDissolve,#personDelete,#personHide,label:has(#personGroup),
       [data-face-out],[data-merge-into],[data-sugg-no],[data-sugg-yes],[data-membership],
       [data-action]:not([data-action=back],[data-action=date]),[data-film-del],[data-film-music],
       [data-res-add],a[href*="?dl="],a[href="#zadania"],a[href="#logi"]) { display: none !important; }

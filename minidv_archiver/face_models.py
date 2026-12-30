@@ -26,7 +26,7 @@ MODELS = {
                    "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
     # ArcFace R50 (insightface buffalo_l, WebFace600K) for the refinement pass —
     # much better than SFace on low-res DV faces. The insightface model weights are
-    # licensed for non-commercial research use only (fine for a family archive).
+    # restricted to non-commercial research. Excluded from personal desktop downloads.
     "arcface": ("w600k_r50.onnx",
                 "https://huggingface.co/public-data/insightface/resolve/main/models/buffalo_l/w600k_r50.onnx",
                 "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"),

@@ -520,7 +520,14 @@ class VisionService:
     def encoder(self) -> Encoder:
         with self._enc_lock:
             if self._enc is None:
-                files = fetch_models(models_dir(self.config), log=lambda m: self._report("download", 0, 1, m))
+                dest = models_dir(self.config)
+                if getattr(self.config, "runtime", "") == "standalone":
+                    files = {name: dest / name for name in MODEL_FILES}
+                    if any(not path.is_file() or _sha256(path) != MODEL_FILES[name][1]
+                           for name, path in files.items()):
+                        raise RuntimeError("Install visual analysis from the desktop app first.")
+                else:
+                    files = fetch_models(dest, log=lambda m: self._report("download", 0, 1, m))
                 self._enc = Encoder(files, self.config.vision_threads)
             return self._enc
 
@@ -532,7 +539,11 @@ class VisionService:
         if cache.exists():
             return h, np.load(cache)
         enc = self.encoder()
-        m = np.array([enc.text(p) for p in texts], np.float32).reshape(-1, DIM)
+        reuse = {}
+        if getattr(self.config, "runtime", "") == "standalone" and self._tagmat is not None:
+            # The second vocabulary contains the first-pass prompts as well.
+            reuse = dict(zip((p for t in TAGS for p in t["prompts"]), self._tagmat[2]))
+        m = np.array([reuse[p] if p in reuse else enc.text(p) for p in texts], np.float32).reshape(-1, DIM)
         cache.parent.mkdir(parents=True, exist_ok=True)
         np.save(cache, m)
         return h, m

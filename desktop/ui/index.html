@@ -63,7 +63,14 @@
     </section>
     <p id="conversion" role="status"></p>
   </dialog>
-  <aside hidden><span role="status"></span><button id="manage" hidden>Library folders</button><button id="change">Change library</button></aside>
+  <dialog id="models" aria-labelledby="analysisTitle">
+    <header><span id="analysisTitle">Local analysis</span><button id="dismiss">Done</button></header>
+    <p>Download only the features you want. Your photos, videos and results stay on this computer. Run analysis after importing new items.</p>
+    <div id="packs"></div>
+    <progress id="modelProgress" hidden></progress>
+    <p role="status" id="modelMessage"></p>
+  </dialog>
+  <aside hidden><span role="status"></span><button id="manage" hidden>Library folders</button><button id="analysis" hidden>Analysis</button><button id="change">Change library</button></aside>
   <div id="library"></div>
 </body>
 </html>
