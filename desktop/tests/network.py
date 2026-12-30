@@ -1,5 +1,6 @@
 """Use mock adapter records and bind the real service only to loopback."""
 from ipaddress import IPv4Interface
+import errno
 import http.client
 import json
 from pathlib import Path
@@ -29,21 +30,33 @@ with patch.object(lan, "interfaces", return_value={"local": IPv4Interface("127.0
         raise AssertionError("Accepted an unlisted interface")
     except ValueError:
         pass
-    for enabled in (False, True):
+    for enabled in (False, True, False):
         info = sharing.request("shareEditor" if enabled else "shareViewer", "local")
         try:
             listener = sharing.listener
+            # Pick a free port once, then exercise the same address on every restart.
+            lan.PORT = listener.server_address[1]
             assert info["editing"] is enabled
+            try:
+                duplicate = lan.NetworkServer(listener.server_address, lan.modes.LibraryHandler)
+            except OSError as exc:
+                assert exc.errno in (errno.EADDRINUSE, errno.EACCES)
+            else:
+                duplicate.server_close()
+                raise AssertionError("Two listeners bound the same live address")
             assert not listener.verify_request(None, ("192.168.5.18", 12345))
             conn = http.client.HTTPConnection(*listener.server_address, timeout=4)
             conn.request("POST", "/desktop/mode", json.dumps({"mode": "editor"}),
                          {"Content-Type": "application/json", "Host": listener.desktop_host,
                           "Origin": info["address"]})
-            response = conn.getresponse()
-            assert response.status == (200 if enabled else 403)
-            response.read()
+            # Wait for the server to initiate close so its port can enter TIME_WAIT.
+            with conn.sock.makefile("rb") as stream:
+                response = conn.getresponse()
+                assert response.status == (200 if enabled else 403)
+                response.read()
+                assert stream.read(1) == b""
             conn.close()
         finally:
             sharing.stop()
         assert sharing.listener is None and listener.closed.is_set()
-print("Network selection, subnet boundaries, Viewer default, editing opt-in and shutdown OK")
+print("Network selection, subnet boundaries, Viewer default, editing opt-in, exclusive binding and immediate restart OK")

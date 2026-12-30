@@ -1,5 +1,6 @@
 """One temporary, explicitly selected trusted IPv4 network per desktop host."""
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
+import os
 import socket
 import threading
 
@@ -33,7 +34,10 @@ def interfaces():
 
 
 class NetworkServer(server.ArchiveServer):
-    allow_reuse_address = False
+    # POSIX needs SO_REUSEADDR to restart while old connections are in TIME_WAIT.
+    # On Windows it can permit a second bind to a live listener.
+    allow_reuse_address = os.name == "posix"
+    allow_reuse_port = False
 
     def __init__(self, *args):
         self.clients = set()
