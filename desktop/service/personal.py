@@ -46,7 +46,13 @@ def main():
     identity = uuid.UUID(hex=marker.read_text(encoding='ascii')).hex
     server.CONFIG = config
     from folders import Folders
-    folders = Folders(server.build_engine('api'))
+    if worker:
+        folders = Folders(server.build_engine('api'))
+    else:
+        from upgrade import prepare
+        # A surviving analysis process must finish before the upgrade.
+        with lock_catalog(root, "analysis"):
+            folders = prepare(root, lambda: Folders(server.build_engine('api')))
     from analysis import Analysis, scan
     if worker:
         scan(sys.argv[2], folders.engine)
