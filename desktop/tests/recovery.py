@@ -19,6 +19,9 @@ def send(action, **fields):
 
 
 with tempfile.TemporaryDirectory() as temp:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from component_fixture import seed
+    seed(Path(temp), sys.argv)
     env = dict(os.environ, HOME=temp, LOCALAPPDATA=temp, XDG_DATA_HOME=temp)
     identities = set()
     for iteration in range(3):

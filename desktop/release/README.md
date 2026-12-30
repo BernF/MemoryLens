@@ -115,6 +115,23 @@ PyInstaller bootloader exception, and native runtimes separately. Track
 changes to the vendored frontend versions in frontend/vendor/README.md
 and notices.py together.
 
+### Native dependency review
+
+The private preview inventory maps the following binaries to build inputs.
+Repeat the inventory for each candidate. Keep the hashes private.
+
+| Files | Source and review boundary |
+| --- | --- |
+| Desktop executable and personal service | Cargo dependency graph, Tauri and PyInstaller bootloader. Check SDK terms and the bootloader exception separately. |
+| Python, standard extensions, SQLite, decimal and TLS libraries | CPython 3.13.11 on Mac and 3.13.18 on Windows. The packaged crypto binaries identify OpenSSL 3.6.2 and 3.5.10 respectively. Windows [CPython build inputs](https://github.com/python/cpython/blob/v3.13.18/PCbuild/get_externals.bat) specify libffi 3.4.4. Recheck these versions against actual files when rebuilding. |
+| Image processing and codecs | Pillow and its bundled libraries, image-only OpenCV on Mac and the Windows headless wheel without its video plugin. Check statically linked code against the build configuration and bundled notices. |
+| Inference and other extensions | ONNX Runtime, tokenizers, hf-xet, PyYAML and psutil from the packaging environment. Mac also includes NumPy and CTranslate2. Review embedded dependencies separately from wheel metadata. |
+| FFmpeg and FFprobe | Target-specific media build and matching source archive above. Keep their license and corresponding source available together. |
+
+Keep public binaries blocked pending review of static dependencies, SDK
+terms, third-party notices and source availability. A successful archive
+check verifies the recorded inputs only. It does not grant distribution rights.
+
 ## Private ZIPs
 
 Use a clean personal build per platform. Keep the source tree and tool
@@ -141,18 +158,25 @@ The Mac native root contains the extracted OpenCV sources and the
 `install/share/licenses/opencv5` directory produced by mac-opencv.sh.
 The Windows native root is the extracted LLVM-MinGW UCRT toolchain with
 both architecture directories. Their MinGW notices match byte for byte.
-The dependency cache includes OpenBLAS terms and the Intel OpenMP wheel
-used to identify the runtime. Only the license and third-party text files
-from that wheel are copied to the notices directory. Keep the cache private.
 
-The private Windows trial uses CPU-only CTranslate2 4.9.5. ARM64 contains
-OpenBLAS 0.3.34. The x64 Intel OpenMP DLL matches the file in the
-[2025.3.0 wheel](https://pypi.org/project/intel-openmp/2025.3.0/#files).
+### Windows analysis dependencies
+
+Package with CPython 3.13. The Windows service excludes NumPy and CTranslate2
+even when installed in the build environment. Keep these packages out of
+the Windows notices and payload. macOS continues to bundle both.
+[Component pins](../service/component_pins.py) specify the upstream PyPI
+wheel URL, byte count and SHA-256 for each architecture. Review changes
+against [NumPy 2.6.0](https://pypi.org/project/numpy/2.6.0/#files) and
+[CTranslate2 4.9.5](https://pypi.org/project/ctranslate2/4.9.5/#files).
+Retain the complete downloaded wheels, including license files, locally.
+Never mirror them or include the download cache in a preview.
+
+The Windows NumPy wheels include a renamed Microsoft runtime and OpenBLAS.
+CTranslate2 for ARM64 includes OpenBLAS 0.3.34. On x64 its Intel OpenMP DLL
+matched the [Intel 2025.3.0 wheel](https://pypi.org/project/intel-openmp/2025.3.0/#files).
 Review [Intel's terms](https://cdrdv2-public.intel.com/777700/intel-end-user-license-agreement-for-developer-tools-version-august-2024.pdf)
-and establish redistribution eligibility and required end-user terms or
-replace it. Matching a file and supplying notices does not clear it.
-The private NumPy trial has known numerical failures and an x64 crash.
-Keep these ZIPs out of public releases. Native x64 validation is deferred.
+and NVIDIA cuDNN terms before considering any bundled alternative.
+Consent to download does not establish redistribution rights.
 
 Supply actual private profile prefixes including alternate slash forms.
 These checks catch common staging mistakes. Review the payload and nested
@@ -225,13 +249,10 @@ in an emulated x64 process, so a successful launch there is insufficient.
 Review remaining file hashes, provenance, embedded libraries and license
 terms separately. Filename checks cannot establish distribution rights.
 
-The current NumPy wheels import a renamed MSVCP library from both the core
-and FFT extensions. Removing that DLL alone breaks analysis. Require a
-build linked to the standard system runtime and verify both extensions,
-analysis and media operations on clean Windows ARM64 and native x64
-before clearing these targets. Review CTranslate2 dependencies separately,
-including OpenMP and any unused GPU libraries. Also review static OpenCV
-components on macOS. Keep all previews private while review is incomplete.
+Verify a fresh start without cached packages, declined setup, reuse of
+verified downloads, offline analysis and media operations. Native x64
+validation remains deferred. Check static OpenCV components on macOS
+and review remaining third-party terms before any public release.
 
 ## Offline and privacy checks
 

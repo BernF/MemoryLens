@@ -52,8 +52,8 @@ class ScanCancelled(Exception):
 
 def available() -> bool:
     try:
-        import cv2  # noqa: F401
         import numpy  # noqa: F401
+        import cv2  # noqa: F401
         import onnxruntime  # noqa: F401
     except ImportError:
         return False

@@ -224,7 +224,11 @@ def beat_grid(path: Path) -> tuple[float, float]:
             return d["period"], d["offset"]
         except (OSError, ValueError, KeyError):
             pass
-    import numpy as np
+    try:
+        import numpy as np
+    except ImportError:
+        # Same timing fallback as tracks too short for beat detection.
+        return 0.5, 0.0
     sr, hop = 11025, 256
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-t", "120", "-ac", "1", "-ar", str(sr),
                           "-f", "s16le", "-"], capture_output=True).stdout

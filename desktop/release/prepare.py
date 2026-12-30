@@ -86,8 +86,8 @@ def prepare(folder, tag, profiles):
     (folder / "RELEASE.md").write_text(f"""# MemoryLens {tag} preview
 
 Private review only. Do not distribute these builds.
-The experimental Windows NumPy builds have numerical failures and an x64
-crash under emulation. Native x64 verification is deferred. Native runtime
+Windows analysis components download from PyPI only after approval.
+Native x64 verification is deferred. Native runtime
 distribution review and explicit release approval are still required.
 
 Browse a local library or join a trusted shared library. Analysis models

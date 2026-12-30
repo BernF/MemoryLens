@@ -223,6 +223,23 @@ The application can browse without downloading any models.
 - Speech uses the Large v3 Turbo checkpoint listed in the main README.
   The worker runs offline after installation.
 
+### Windows component setup
+
+Windows previews require the [Microsoft Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+separately. In a personal library, open **Local analysis** as Editor and
+choose **Set up** for a feature. Check the listed packages and size before
+choosing **Download components**. Face recognition and visual search share
+NumPy. Speech also needs CTranslate2. The app only requests missing packages.
+Choose **Download** separately for the model, then **Run analysis**.
+You can cancel setup and keep browsing. Without NumPy, films use default
+timing when a soundtrack has no cached beat information.
+
+Verified packages are stored in the personal library's `analysis-components`
+directory. Reopening the library works offline. Missing or damaged downloads
+require setup again. On Windows, append the path to this directory as the
+second argument to both analysis_pack.py and recovery.py below. Use a
+disposable development profile with all required components downloaded.
+
 Run `python tests/analysis_pack.py MODEL_DIRECTORY` with just the two face
 files and the vision and speech subdirectories to exercise all three engines
 on a generated pattern with silence. This checks indexing, not accuracy.

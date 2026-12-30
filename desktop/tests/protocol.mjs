@@ -27,3 +27,11 @@ for (const [kind, host, terms] of [
   assert.match(warning, /IP address/);
 }
 assert.throws(() => downloadNotice('unknown', 100));
+
+import { componentNotice } from '../ui/models.mjs';
+const numpy = {name: 'NumPy 2.6.0', size: 10935748};
+const speech = {name: 'CTranslate2 4.9.5', size: 2515052};
+assert.match(componentNotice([numpy, speech])[0], /NumPy.*CTranslate2.*13[.,]5 MB/);
+assert.doesNotMatch(componentNotice([speech])[0], /NumPy/);
+assert.match(componentNotice([speech])[1], /files.pythonhosted.org/);
+assert.doesNotMatch(componentNotice([numpy])[1], /cuDNN/);

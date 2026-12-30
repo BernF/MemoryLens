@@ -17,7 +17,9 @@ EXTRA = {"ctranslate2-4.9.5": "ctranslate2", "tokenizers-0.23.3": "tokenizers",
          "alloc-stdlib-0.3.0": "alloc", "selectors-0.41.0": "selectors",
          "webview2-com-0.39.1": "web", "webview2-com-sys-0.39.1": "web",
          "webview2-com-macros-0.8.1": "webm", "CPython-3.13.11": "py11",
-         "CPython-3.13.18": "py18", **FRONTEND}
+         "CPython-3.13.18": "py18", **FRONTEND,
+         "OpenSSL-3.6.2": "openssl-mac", "OpenSSL-3.5.10": "openssl-win",
+         "libffi-3.4.4": "libffi"}
 OBJC = {"block2-0.6.2": "block", "dispatch2-0.3.1": "dispatch", "objc2-0.6.5": "objc",
         "objc2-encode-4.1.0": "encode", "objc2-exception-helper-0.1.1": "encode",
         **{f"objc2-{name}-0.3.2": "objcf" for name in (
@@ -56,11 +58,18 @@ def load_report(audit, target, service):
 
 def collect(report, audit, cache):
     packages = {}
+    windows = report.get("target", "").endswith("-windows-msvc")
+    runtimes = ["CPython-" + report["python"]]
+    runtimes.extend(["OpenSSL-3.5.10", "libffi-3.4.4"] if windows else ["OpenSSL-3.6.2"])
     for kind, entries in (("python", report["python_environment"]), ("rust", report["cargo_graph"]),
-                          ("runtime", [{"package": "CPython-" + report["python"]}]),
+                          ("runtime", [{"package": name} for name in runtimes]),
                           ("frontend", [{"package": k} for k in FRONTEND])):
         for item in entries:
             name = item["package"]
+            if (kind == "python" and windows
+                    and name.split("-")[0].lower() in {"numpy", "ctranslate2"}):
+                # Build environment only. Windows downloads the pinned wheels separately.
+                continue
             key = f"{kind}/{name}"
             if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]*", name) or key in packages:
                 raise ValueError(f"Invalid or duplicate package {key}")

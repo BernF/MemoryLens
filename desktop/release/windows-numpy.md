@@ -75,14 +75,8 @@ Review static LLVM runtime notices and regenerate the dependency inventory.
 Keep the standard Visual C++ runtime as a separate prerequisite for the
 other native modules. Do not copy Microsoft files from the build machine.
 
+## Current approach
 
-## Private staging
-
-In the private build source use a neutral `"python.exe"` value for the
-Python Information path in `numpy/__config__.py.in`. The generated module
-otherwise exposes the build interpreter path even inside a compressed
-executable. Install the wheel by package name with `--no-index --find-links`
-in a fresh packaging environment. Direct wheel paths can persist in
-`direct_url.json`. Run `desktop/service/package.py --private-windows-trial TOOLS`
-to leave out the optional cuDNN DLL and Microsoft runtime DLLs in the fresh
-output. This flag is never enabled by default. Keep the trial private.
+The private staging flag was removed. Windows previews exclude NumPy and
+CTranslate2. Local analysis offers the official wheels with explicit consent.
+See the [packaging guide](README.md#windows-analysis-dependencies).

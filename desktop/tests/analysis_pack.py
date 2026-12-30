@@ -32,6 +32,9 @@ def wait():
 
 with tempfile.TemporaryDirectory() as temp:
     home = Path(temp).resolve()
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from component_fixture import seed
+    seed(Path(temp), sys.argv)
     env = dict(os.environ, HOME=temp, LOCALAPPDATA=temp, XDG_DATA_HOME=temp)
     src = home / "input"
     src.mkdir()

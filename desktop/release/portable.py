@@ -78,12 +78,12 @@ def package(target, app, service, media, output, profiles, audit, cache, native)
         notices.write(audit, cache, target, runtime, root / "THIRD-PARTY-NOTICES")
         licenses = root / "Licenses"
         licenses.mkdir()
-        native_notices.write(native, target, licenses / "native", cache)
+        native_notices.write(native, target, licenses / "native")
         shutil.copyfile(DESKTOP.parent / "LICENSE", licenses / "MemoryLens.txt")
         for notice in media_source.NOTICES:
             shutil.copyfile(media / "source" / notice, licenses / notice)
         launch = ("Open MemoryLens.app on Apple Silicon. This build is not notarized."
-                  if mac else "Open MemoryLens.exe on Windows 11 with WebView2 installed.")
+                  if mac else "Windows 11 requires WebView2 and the Microsoft Visual C++ v14 runtime. Open MemoryLens.exe.")
         (root / "README.txt").write_text(
             f"MemoryLens {manifest()['tag']} private preview ({target})\n"
             f"Extract the entire folder first. {launch}\n"

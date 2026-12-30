@@ -12,11 +12,14 @@ repo = here.parents[1]
 dist = here.parent / 'dist'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('tools', type=Path, help='Directory containing FFmpeg and FFprobe')
-parser.add_argument('--private-windows-trial', action='store_true',
-                    help='Stage a disposable Windows CPU-only experiment with system runtimes')
 args = parser.parse_args()
-if args.private_windows_trial and os.name != 'nt':
-    parser.error("This trial requires Windows")
+analysis_args = ['--collect-all', 'ctranslate2']
+if os.name == 'nt':
+    if sys.version_info[:2] != (3, 13):
+        parser.error("Pinned Windows components require CPython 3.13")
+    analysis_args = ['--exclude-module', 'ctranslate2', '--exclude-module', 'numpy',
+                     '--hidden-import', 'ctypes.util', '--hidden-import', 'platform',
+                     '--hidden-import', 'statistics', '--hidden-import', 'decimal']
 if version("faster-whisper") != "1.2.1":
     parser.error("Review the array-only speech adapter before changing faster-whisper")
 suffix = '.exe' if os.name == 'nt' else ''
@@ -31,7 +34,7 @@ subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir',
                 '--noupx', '--name', 'personal', '--paths', str(repo),
                 '--add-data', f'{repo / "frontend"}:frontend',
                 '--collect-data', 'tzdata', '--hidden-import', 'PIL.Image',
-                '--collect-all', 'ctranslate2', '--exclude-module', 'av',
+                *analysis_args, '--exclude-module', 'av',
                 '--exclude-module', 'faster_whisper.audio',
                 '--collect-data', 'certifi', '--copy-metadata', 'tokenizers',
                 '--copy-metadata', 'huggingface_hub',
@@ -42,10 +45,9 @@ subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir',
 if os.name == 'nt':
     for plugin in (dist / 'personal' / '_internal' / 'cv2').glob('opencv_videoio_ffmpeg*.dll'):
         plugin.unlink()
-if args.private_windows_trial:
     sys.path.insert(0, str(here.parent / 'release'))
-    from native_review import prune_trial
-    prune_trial(dist / 'personal' / '_internal')
+    from native_review import prune_windows
+    prune_windows(dist / 'personal' / '_internal')
 for path in (dist / 'personal').rglob('*'):
     name = path.name.lower()
     if (name in {'av', 'av.libs'} or name.startswith(('libx264', 'libx265'))

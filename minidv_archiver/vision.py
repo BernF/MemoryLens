@@ -771,7 +771,6 @@ class VisionService:
         """p: {workspace, q?, tags?, not_tags?, kinds?, date_from?, date_to?,
         people_groups?: [[alternative ids], ...], people_mode?: recording | moment | strict,
         with?: [person ids, all of them], without?: [person ids], sort?: 'score' | 'date', limit?}"""
-        import numpy as np
         ws = p.get("workspace") or "default"
         kinds = set(p.get("kinds") or KINDS)
         d0, d1 = p.get("date_from") or "", p.get("date_to") or ""
@@ -804,6 +803,10 @@ class VisionService:
 
         hits: dict[tuple[str, str], dict] = {}
         if q:
+            try:
+                import numpy as np
+            except ImportError as exc:
+                raise ValueError("Set up Visual search in Local analysis first.") from exc
             keys, ts, m = self.db.matrix()
             if len(keys):
                 sims = m @ self.encoder().text(q).astype(np.float32)

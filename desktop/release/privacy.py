@@ -36,6 +36,8 @@ def inspect_file(path, private):
                 check(executable.extract(entry), entry, private)
         modules = executable.open_embedded_archive("PYZ.pyz")
         for entry in modules.toc:
+            if name == "personal.exe" and entry.partition(".")[0] in ("numpy", "ctranslate2"):
+                raise ValueError("Optional component embedded in Windows executable")
             payload = modules.extract(entry, raw=True)
             if payload:
                 check(payload, entry, private)

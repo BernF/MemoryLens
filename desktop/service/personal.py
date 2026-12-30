@@ -48,6 +48,10 @@ def main():
         with marker.open('x', encoding='ascii') as file:
             file.write(uuid.uuid4().hex)
     identity = uuid.UUID(hex=marker.read_text(encoding='ascii')).hex
+    from components import local_components
+    components = local_components(root, sys.argv[2] if worker else None)
+    if worker and components.missing(sys.argv[2]):
+        raise RuntimeError("Analysis components unavailable")
     server.CONFIG = config
     from folders import Folders
     if worker:
@@ -64,7 +68,7 @@ def main():
     from lan import Sharing
     sharing = Sharing(identity)
     recover(folders.store)
-    analysis = Analysis(folders.config, folders.store)
+    analysis = Analysis(folders.config, folders.store, components)
     folders.resume_import()
     threading.Thread(target=folders.outputs.film_worker, args=(folders.engine,), daemon=True).start()
     with server.ArchiveServer((config.bind, 0), modes.LibraryHandler) as http:
@@ -88,7 +92,7 @@ def main():
                             reply = {"error": "Open in Editor mode to manage this library."}
                         elif data["action"] in ("networks", "shareViewer", "shareEditor", "stopSharing"):
                             reply = sharing.request(data["action"], data.get("key"))
-                        elif data["action"] in ("install", "analyze", "models", "pause"):
+                        elif data["action"] in ("components", "install", "analyze", "models", "pause"):
                             reply = analysis.request(data["action"], data.get("key"))
                         else:
                             reply = folders.request(data)
