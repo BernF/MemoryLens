@@ -4,11 +4,12 @@ import http.client
 import json
 import os
 from pathlib import Path
+import sys
 import subprocess
 import tempfile
 import time
 
-bundle = Path(__file__).resolve().parents[1] / "dist" / "personal"
+bundle = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "dist" / "personal"
 suffix = ".exe" if os.name == "nt" else ""
 
 

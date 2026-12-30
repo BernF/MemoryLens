@@ -127,3 +127,32 @@ from the extracted folder. On Windows 11 with WebView2 open MemoryLens.exe
 beside personal. Keep all files together. These builds lack publisher
 signatures and Mac notarization. If the OS blocks launch, stop and record
 the warning. Never disable platform protections.
+
+## Prepare a GitHub prerelease
+
+1. Work from a reviewed revision and a new version. Run
+   `python3 desktop/release/prepare.py /build/previews v0.1.0` with the
+   proposed tag. Start with only the six freshly built ZIPs. The command
+   checks the version, archive integrity and media pairings before writing
+   SHA256SUMS and a private RELEASE.md draft. No tag or upload occurs.
+2. Run `shasum -a 256 -c SHA256SUMS` in the output folder. On Windows,
+   compare `Get-FileHash -Algorithm SHA256` for the downloaded file with
+   its line in SHA256SUMS. Record the reviewed Git commit and build logs
+   privately. Record the OS, CPU and any emulation for each launch.
+3. On each platform extract to an empty local folder and use a disposable
+   user profile. Run `desktop/tests/outputs.py NEW_SERVICE` and
+   `desktop/tests/standalone.py NEW_SERVICE [OLD_SERVICE]` with Python
+   and Pillow. Use paths to the extracted personal directories. Also open
+   the actual GUI, preview synthetic local and SMB media, join a temporary
+   shared library as Viewer and verify manual replacement with saved names
+   and settings. Record blocked cases separately.
+4. Stop until distribution review covers notices, licenses, corresponding
+   source, privacy and runtime requirements, and the owner approves release.
+   Remove private-only labeling only after clearance, rebuild, rerun the
+   checks and review the draft against actual platform results. Document
+   known limitations and unsupported configurations.
+5. After approval, create a GitHub draft prerelease at the reviewed commit
+   with the exact tag, reviewed notes, three application ZIPs, matching
+   media-source ZIPs, required notices and SHA256SUMS. Check the draft
+   downloads against the local sums before publishing as a prerelease.
+   Keep earlier assets and source available. Use a new version for fixes.

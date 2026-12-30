@@ -6,13 +6,14 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import sys
 import subprocess
 import tempfile
 import time
 
 from PIL import Image
 
-bundle = Path(__file__).resolve().parents[1] / "dist" / "personal"
+bundle = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "dist" / "personal"
 suffix = ".exe" if os.name == "nt" else ""
 
 
@@ -69,7 +70,9 @@ with tempfile.TemporaryDirectory() as temp:
         return json.loads(body)
 
     before = hashes()
-    for step in range(2):
+    current = bundle
+    previous = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else current
+    for step, bundle in enumerate((previous, current)):
         with subprocess.Popen([str(bundle / ("personal" + suffix))], cwd=temp, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
             port, identity = child.stdout.readline().decode().split()
@@ -111,6 +114,7 @@ with tempfile.TemporaryDirectory() as temp:
                 time.sleep(3)
                 assert api("/api/memories")[0]["status"] == "QUEUED" and not destination.exists()
             else:
+                assert api("/api/persons/1")["name"] == "Example"
                 offline.rename(destination)
                 for _ in range(180):
                     film = api("/api/memories")[0]
