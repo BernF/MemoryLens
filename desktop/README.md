@@ -196,3 +196,29 @@ The application can browse without downloading any models.
 Run `python tests/analysis_pack.py MODEL_DIRECTORY` with just the two face
 files and the vision and speech subdirectories to exercise all three engines
 on a generated pattern with silence. This checks indexing, not accuracy.
+
+### Pausing and reopening a library
+
+Use **Pause analysis** to stop after the current work item. Choose **Resume**
+in **Analysis** to continue. Closing the app stops the local service.
+After a restart, check **Analysis** for unfinished work. Interrupted imports
+and queued films can resume automatically. Reconnect the same output drive
+before resuming a conversion. Only one service can own a personal catalog.
+
+### Desktop workflow checks
+
+Run these commands from the desktop directory with a local personal build
+and the packaging environment active on each operating system.
+
+- `python tests/recovery.py MODEL_DIRECTORY` checks exclusive access and
+  reopening after a normal exit and a forced shutdown. Provide the two
+  OpenCV face models at the top level of the directory.
+- `python tests/standalone.py` creates six temporary photos and assigns
+  synthetic face records in a disposable catalog. It checks naming, search,
+  a disconnected film destination, restart, playback and original file hashes.
+- `node tests/protocol.mjs` checks the shared library connection rules.
+
+Before using a network library, check the picker with a connected share,
+preview an excluded subfolder, then disconnect and reconnect the share.
+Local folder simulations cannot verify operating system credentials or
+network reconnect behavior. Use a disposable share for this check.
