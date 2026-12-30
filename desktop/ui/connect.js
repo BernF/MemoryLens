@@ -231,6 +231,10 @@ async function analysis(action = 'models', key = null) {
     if (!models.open) return;
     if (state.error) throw new Error(state.error);
     const rows = [];
+    const pause = $('#pauseAnalysis');
+    pause.hidden = state.task !== 'analyze';
+    pause.disabled = state.message.startsWith('Pausing');
+    pause.onclick = () => analysis('pause');
     for (const [kind, pack] of Object.entries(state.options)) {
       const row = document.createElement('div');
       const name = document.createElement('strong');
@@ -240,7 +244,7 @@ async function analysis(action = 'models', key = null) {
       row.append(name, details);
       const button = document.createElement('button');
       button.disabled = Boolean(state.task);
-      button.textContent = pack.installed ? 'Run analysis' : 'Download';
+      button.textContent = pack.installed ? (state.paused && state.kind === kind ? 'Resume' : 'Run analysis') : 'Download';
       button.onclick = () => analysis(pack.installed ? 'analyze' : 'install', kind);
       row.append(button);
       if (pack.installed && state.kind === kind && state.message.includes('interrupted')) {

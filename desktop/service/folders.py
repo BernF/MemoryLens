@@ -19,6 +19,13 @@ class Folders:
         self.selection = None
         self.job = {"stage": "idle"}
 
+    def resume_import(self):
+        path = self.store.get_meta("personal_import")
+        if path and path in self.config.media_dirs:
+            self.rule = libraries.active_rules(self.store)[path]
+            self.job = {"stage": "importing"}
+            Thread(target=self.run, args=(Path(path), True), daemon=True).start()
+
     def activate(self, config):
         self.outputs.config = config
         server.CONFIG = self.engine.config = self.config = replace(config, outputs=self.outputs)
@@ -93,10 +100,12 @@ class Folders:
             if not root.is_dir() or root.resolve(strict=True) != root:
                 raise OSError("Disconnected")
             self.store.save_library(str(root), libraries.state(self.store)["revision"], self.rule)
+            self.store.set_meta("personal_import", str(root))
             self.activate(config)
             result = media.scan(config, self.store, only=str(root))
             media.process_pending(self.config, self.store)
             self.outputs.offer(root, self.rule)
+            self.store.set_meta("personal_import", "")
             self.job = {"stage": "done", "added": result["added"]}
         except Exception:
             self.job = {"stage": "error", "error": "Check the source for missing or changed files and preview again."}
