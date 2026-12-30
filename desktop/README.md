@@ -72,3 +72,28 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8092:127.0.0.1:8092 user@private
 Keep the forward running while connected. Enter `http://127.0.0.1:8092` in
 the app. Do not forward the administrative interface. Stop the tunnel
 when finished. This phase does not provide public or multi-user access.
+
+## Verify a shared development library
+
+Use an isolated host with a verified backup, read-only media mounts and
+automatic indexing disabled. Start both clients against its private port.
+
+1. Search for the same spoken phrase. Compare the results and thumbnails,
+   open the same match, and check that playback advances from its timestamp.
+2. With individual date edits enabled on the development host, record one
+   item's original override, change it on one side and reopen details on the
+   other. Restore the original override (clear it if originally unset) and
+   verify both sides again.
+3. Create one short photo film. Check that both galleries show the same job
+   and can stream its finished file. Only the host should render it.
+4. Once idle, stop the development API for at least 20 seconds. Check the
+   retry message, restart the API and verify automatic reconnect. Repeat
+   the search. Verify that no job was duplicated and compare catalog and
+   analysis counts with the backup.
+
+An optional read-only check uses Python 3.9+ on either machine. Run
+`python tests/shared_library.py --speech "example" --film 1` with the same
+matching phrase and finished film ID on each side. Omit the film option
+to check search and playback alone. Matching digests compare the library,
+top speech matches and initial byte ranges. The check also requires settings
+to be denied. It cannot verify decoding, so still play the match in both apps.
