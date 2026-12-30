@@ -2,6 +2,7 @@
 import os
 from dataclasses import replace
 from outputs import Outputs
+from selection import source_root
 from pathlib import Path
 from threading import Thread
 from uuid import uuid4
@@ -52,9 +53,7 @@ class Folders:
             path = Path(data["path"])
             if path.is_symlink() or media._reparse(path.lstat()) or not path.is_dir():
                 raise ValueError("Choose a connected folder without symbolic links.")
-            root = path.resolve(strict=True)
-            if root != path:
-                raise ValueError("Choose the original location directly.")
+            root = source_root(path)
             self.outputs.check_source(root)
             saved = libraries.active_rules(self.store)
             if str(root) not in saved:
