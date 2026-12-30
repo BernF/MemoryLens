@@ -12,12 +12,13 @@ def check(folder, target, filename):
     source = folder / (app.stem + "-media-source.zip")
     mac = target == "macos-arm64"
     prefix = "MemoryLens/" + ("MemoryLens.app/Contents/MacOS/" if mac else "")
+    runtime = prefix.replace("/MacOS/", "/Resources/")
     with ZipFile(app) as bundle, ZipFile(source) as sources:
         for archive in (bundle, sources):
             if archive.testzip() or len(archive.namelist()) != len(set(archive.namelist())):
                 raise ValueError("Corrupt or duplicate ZIP entries")
         bundle.getinfo(prefix + ("memorylens-desktop" if mac else "MemoryLens.exe"))
-        bundle.getinfo(prefix + "personal/personal" + ("" if mac else ".exe"))
+        bundle.getinfo(runtime + "personal/personal" + ("" if mac else ".exe"))
         if sources.read("BUILD.txt").decode().strip() != f"bash media-tools.sh {target} output":
             raise ValueError("Mismatched source target")
         if sources.read("media-tools.sh") != media_source.SCRIPT.read_bytes():
@@ -36,7 +37,7 @@ def check(folder, target, filename):
                     raise ValueError("Source checksum mismatch")
         for tool in ("ffmpeg", "ffprobe"):
             path = "tools/" + tool + ("" if mac else ".exe")
-            if hashlib.sha256(bundle.read(prefix + "personal/" + path)).hexdigest() != hashes[path]:
+            if hashlib.sha256(bundle.read(runtime + "personal/" + path)).hexdigest() != hashes[path]:
                 raise ValueError("Media tool checksum mismatch")
     return app, source
 

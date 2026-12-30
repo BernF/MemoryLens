@@ -156,3 +156,12 @@ the warning. Never disable platform protections.
    media-source ZIPs, required notices and SHA256SUMS. Check the draft
    downloads against the local sums before publishing as a prerelease.
    Keep earlier assets and source available. Use a new version for fixes.
+
+### Mac bundle integrity
+
+Keep the service tree under Contents/Resources with a relative link from
+Contents/MacOS. The packaging step applies an ad hoc signature to the
+outer app only. This supplies a local integrity seal without publisher
+identity or notarization. After extraction run
+`codesign --verify --deep --strict MemoryLens.app` and confirm the relative
+link still resolves before opening the application.
