@@ -129,3 +129,9 @@ Review the [FFmpeg licensing guidance](https://ffmpeg.org/legal.html)
 for the selected libx264 build and arrange corresponding source, patches
 and reproducible build instructions for the shipped binaries. Verify the
 distribution terms for all bundled components before signing a release.
+
+In a personal build choose **Personal library** to open a catalog on this
+computer. **Connect to a family library** keeps the shared connection flow.
+**Change library** lets you switch at any time. A remembered server is
+preserved separately from the local choice. The local port is temporary
+and is never saved as a family server.

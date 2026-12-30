@@ -26,12 +26,19 @@ async fn start_personal(
     Ok((child.port, child.identity.clone()))
 }
 
+#[tauri::command]
+fn personal_available() -> bool {
+    cfg!(feature = "personal")
+}
+
 fn main() {
     let builder = tauri::Builder::default();
+    #[cfg(not(feature = "personal"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![personal_available]);
     #[cfg(feature = "personal")]
     let builder = builder
         .manage(std::sync::Mutex::new(None::<service::Service>))
-        .invoke_handler(tauri::generate_handler![start_personal]);
+        .invoke_handler(tauri::generate_handler![personal_available, start_personal]);
     builder
         .run(tauri::generate_context!())
         .expect("Unable to start MemoryLens");

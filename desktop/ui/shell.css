@@ -36,3 +36,12 @@ button:disabled { opacity: .6; cursor: wait; }
 aside { display: flex; align-items: center; justify-content: space-between; background: var(--surface);
   border-bottom: 1px solid var(--edge); height: 36px; padding: 0 16px; color: var(--muted); font-size: 13px; }
 iframe { display: block; border: 0; width: 100%; height: calc(100vh - 36px); }
+
+.option {
+  display: grid; gap: 5px; width: 100%; padding: 18px; margin-top: 16px;
+  text-align: left; border: 1px solid var(--edge); border-radius: 14px;
+}
+.option strong { font-size: 17px; }
+.option span { color: var(--muted); font-size: 14px; font-weight: 400; }
+.option:hover, .option:focus-visible { border-color: #738bff; background: #516bff0c; }
+#back { margin: 14px 12px 0 0; padding: 4px 0; }

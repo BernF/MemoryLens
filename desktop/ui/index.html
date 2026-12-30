@@ -11,6 +11,18 @@
   <main>
     <section class="card">
       <header><span class="lens" aria-hidden="true"></span>MemoryLens</header>
+      <div id="choice" hidden>
+        <h1>Where’s your library?</h1>
+        <button class="option" id="personal" type="button">
+          <strong>Personal library</strong>
+          <span>Keep your catalog on this computer. Your original photos and videos stay where they are.</span>
+        </button>
+        <button class="option" id="shared" type="button">
+          <strong>Connect to a family library</strong>
+          <span>Use a library already running on another computer.</span>
+        </button>
+      </div>
+      <div id="connection">
       <h1>Connect to a family library</h1>
       <p>Your photos and videos stay on the computer hosting your library.</p>
       <form>
@@ -18,12 +30,14 @@
         <input id="address" type="url" value="http://127.0.0.1:8092" autocomplete="off" required>
         <label class="remember"><input id="remember" type="checkbox" checked> Remember this library</label>
         <button type="submit">Connect</button>
-        <p id="message" role="status">Use the private desktop port on this computer.</p>
+        <button id="back" type="button" hidden>Choose a different library</button>
         <button id="forget" type="button" hidden>Forget saved library</button>
       </form>
+      </div>
+      <p id="message" role="status">Use the private desktop port on this computer.</p>
     </section>
   </main>
-  <aside hidden><span role="status"></span><button id="change">Change server</button></aside>
+  <aside hidden><span role="status"></span><button id="change">Change library</button></aside>
   <div id="library"></div>
 </body>
 </html>
