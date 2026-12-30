@@ -39,6 +39,7 @@ import weakref
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .runtime import background_priority
 from .media_library import MEDIA_TAPE
 from .vision_vocab import (CATEGORIES, GENERIC, GENERIC_OK, REQUIRES_ANY, RIVALS,
                            TAG_THRESHOLDS, TAGS)
@@ -935,10 +936,7 @@ def serve(service: VisionService, port: int) -> None:
 def main() -> None:
     from .config import Config
     from .store import JobStore
-    try:
-        os.nice(19)
-    except OSError:
-        pass
+    background_priority(19)
     config = Config()
     config.ensure_dirs()
     store = JobStore(config.state / "jobs.db")

@@ -82,7 +82,8 @@ class Engine:
         self.camera = Camera(config.camera_guid)
         self.lock = threading.RLock()
         self.proc_cv = threading.Condition(self.lock)
-        self.store = JobStore(config.state / "jobs.db", protect_named=config.faces_protect_named)
+        self.store = JobStore(config.state / "jobs.db", protect_named=config.faces_protect_named,
+                              sources=config.media_dirs if config.runtime == "standalone" else None)
         self.capture_tape: str | None = None   # this process's live capture (grabber/all)
         self.capture_proc: subprocess.Popen | None = None
         self.capture_cancel = threading.Event()

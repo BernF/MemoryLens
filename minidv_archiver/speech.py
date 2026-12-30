@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import time
 
+from .runtime import background_priority
 from .config import Config
 from .media_library import require_original, video_path
 
@@ -144,7 +145,7 @@ def signature(row):
 
 
 def main():
-    os.nice(15)
+    background_priority(15)
     config = Config()
     db = sqlite3.connect(config.state / "speech.db")
     initialize(db)
