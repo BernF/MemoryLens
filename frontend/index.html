@@ -6,6 +6,24 @@
   <title>MiniDV Archiver</title>
   <script src="/api/ui.js"></script>
   <script>
+    if (window.desktopClient) {
+      document.documentElement.classList.add('desktop-client');
+      if (!window.desktopDates) document.documentElement.classList.add('desktop-readonly');
+      const bridge = document.createElement('script');
+      bridge.src = '/desktop.js';
+      document.head.append(bridge);
+    }
+  </script>
+  <style>
+    .desktop-readonly [data-action=date],
+    .desktop-client div:has(> #basketView) { grid-template-columns: minmax(0,1fr); }
+    .desktop-client :is(#basketView,#diskPill,#mediaRescan,#visionPause,#faceScanStart,#faceScanStop,
+      #personName,#personMerge,#personDissolve,#personDelete,#personHide,label:has(#personGroup),
+      [data-face-out],[data-merge-into],[data-sugg-no],[data-sugg-yes],[data-membership],
+      [data-action]:not([data-action=back],[data-action=date]),[data-film-del],[data-film-music],
+      [data-res-add],a[href*="?dl="],a[href="#zadania"],a[href="#logi"]) { display: none !important; }
+  </style>
+  <script>
     if (window.archiveOnly) {
       document.documentElement.classList.add('archive-only');
       document.title = 'MemoryLens';

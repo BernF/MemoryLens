@@ -689,6 +689,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def run(role: str = "all"):
     build_engine(role)
+    if role == "api":
+        from . import desktop
+        desktop.start(CONFIG)
     label = "api" if role == "api" else f"{role} + api"
     print(f"MiniDV {label} listening on http://{CONFIG.bind}:{CONFIG.port}")
     ArchiveServer((CONFIG.bind, CONFIG.port), Handler).serve_forever()
