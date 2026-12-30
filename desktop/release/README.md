@@ -89,11 +89,31 @@ notices from the Python environment and Cargo dependency graph. These are
 supersets that include build dependencies. In particular, the presence of
 PyAV in the build environment does not mean its code ships in the service.
 
-Review missing notices against upstream package revisions. In particular
-check CTranslate2, tokenizers, the objc2 workspace, selectors and alloc-stdlib.
-Review Python itself, PyInstaller's bootloader exception, native dependencies,
-system runtime requirements and frontend assets separately. Do not distribute
-the raw environment inventory. A successful inventory is not legal clearance.
+## Dependency notices
+
+Use `python3 desktop/release/notices.py /build/notice-cache --fetch` to
+cache the versioned supplements from supplements.json. This is a build
+step. Packaging works offline and verifies each required text by SHA-256.
+Copy the private platform inventories to the packaging Mac alongside the
+matching service trees. Never distribute the raw inventory or cache.
+
+The packager checks every service file against inventory.json and compares
+package names, versions and notice contents to notices.lock. Each lock row
+has a three-bit platform mask (Mac ARM64, Windows ARM64, Windows x64), a
+package ID and the SHA-256 of its sorted, unique notice digests concatenated
+as lowercase hex. To review an update, use
+`python3 desktop/release/notices.py /build/notice-cache --candidate /build/review-mac`.
+Compare with the appropriate platform rows, inspect actual changes and
+update the affected rows after review. Never blindly accept a new baseline.
+Collect new inventories after changing any service files.
+
+THIRD-PARTY-NOTICES/INDEX.txt maps packages to deduplicated notice files.
+The list deliberately includes build dependencies. The lock is an input
+change detector, not legal clearance. Check the objc2 workspace licensing
+note and Apple SDK terms, source availability for MPL components, the
+PyInstaller bootloader exception, and native runtimes separately. Track
+changes to the vendored frontend versions in frontend/vendor/README.md
+and notices.py together.
 
 ## Private ZIPs
 
@@ -112,15 +132,15 @@ on the packaging Mac. Preserve symlinks for the Mac. Use Python 3.11+.
 
 ```sh
 cd desktop/release
-python3 portable.py macos-arm64 ../target/release/bundle/macos/MemoryLens.app ../dist/personal /build/tools-mac /build/previews
-python3 portable.py windows-arm64 /build/arm/MemoryLens.exe /build/arm/personal /build/tools-arm /build/previews --profile 'C:\Users\Builder'
-python3 portable.py windows-x64 /build/x64/MemoryLens.exe /build/x64/personal /build/tools-x64 /build/previews --profile 'C:\Users\Builder'
+python3 portable.py --cache /build/notice-cache --audit /build/review-mac macos-arm64 ../target/release/bundle/macos/MemoryLens.app ../dist/personal /build/tools-mac /build/previews
+python3 portable.py --cache /build/notice-cache --audit /build/review-arm windows-arm64 /build/arm/MemoryLens.exe /build/arm/personal /build/tools-arm /build/previews --profile 'C:\Users\Builder'
+python3 portable.py --cache /build/notice-cache --audit /build/review-x64 windows-x64 /build/x64/MemoryLens.exe /build/x64/personal /build/tools-x64 /build/previews --profile 'C:\Users\Builder'
 ```
 
 Supply actual private profile prefixes including alternate slash forms.
 These checks catch common staging mistakes. Review the payload and nested
-archives manually too. The ZIPs include media notices only alongside the
-project license. Keep them private pending the remaining notice review.
+archives manually too. The ZIPs include the project license, media notices and
+the dependency index. Keep them private pending the remaining notice review.
 
 Extract the complete ZIP locally. On Apple Silicon open MemoryLens.app
 from the extracted folder. On Windows 11 with WebView2 open MemoryLens.exe
