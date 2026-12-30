@@ -24,3 +24,15 @@ p { color: var(--muted); margin: 0; }
 @media (prefers-color-scheme: dark) {
   :root { background: #101828; color: #edf1fb; --surface: #182132; --edge: #39465c; --muted: #b4c0d5; }
 }
+form { margin-top: 26px; font-size: 14px; }
+input, button { font: inherit; color: inherit; border-radius: 9px; }
+input[type=url] { width: 100%; margin-top: 7px; padding: 12px; background: transparent; border: 1px solid var(--edge); }
+.remember { display: flex; gap: 8px; align-items: center; margin: 16px 0; }
+button { cursor: pointer; border: 0; background: none; font-weight: 600; }
+button[type=submit] { background: #4459eb; color: white; width: 100%; padding: 12px; }
+button:disabled { opacity: .6; cursor: wait; }
+#message { margin: 14px 0 0; min-height: 42px; }
+#forget { padding: 4px 0; text-decoration: underline; }
+aside { display: flex; align-items: center; justify-content: space-between; background: var(--surface);
+  border-bottom: 1px solid var(--edge); height: 36px; padding: 0 16px; color: var(--muted); font-size: 13px; }
+iframe { display: block; border: 0; width: 100%; height: calc(100vh - 36px); }
