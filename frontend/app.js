@@ -1431,15 +1431,36 @@ function closeFilms() {
   Object.assign(films, { box: null, pid: null, open: false, changing: null, people: null, list: [] });
   filmAudio?.pause();
 }
+let pendingFilmSearch = null;
 function startFilms(pid) {
   closeFilms();
   films.pid = pid; // null in the workspace gallery, fixed on a profile
   films.box = pid ? $('#personFilms') : $('#films');
   films.box.textContent = L('loading');
+  const search = pid ? null : pendingFilmSearch;
+  pendingFilmSearch = null;
+  if (search) {
+    films.people = srch.people;
+    openFilmEditor(null, search);
+  }
   return loadFilms();
 }
 const filmOwner = () => films.pid || films.groups?.[0]?.[0];
-const filmGroups = f => f.params?.people_groups || [[f.person_id]];
+const filmGroups = f => f.params?.people_groups || (f.person_id ? [[f.person_id]] : []);
+function filmEndpoint(preview = false) {
+  const path = films.search ? '/api/memories/search' : `/api/persons/${filmOwner()}/memories`;
+  return path + (preview ? '/preview' : '') + wsQS();
+}
+function filmSearchSummary(search) {
+  const name = id => (srch.tags || []).find(t => t.id === id)?.en || id;
+  return [search.q, search.speech && `“${search.speech}”`,
+    filmPeople(search.people_groups || []), search.people_groups?.length && L('match.' + search.people_mode),
+    search.without?.length && L('search.without') + ' ' + filmPeople([search.without]),
+    ...(search.tags || []).map(name), ...(search.not_tags || []).map(id => '−' + name(id)),
+    search.date_from || search.date_to ? `${search.date_from || '…'}–${search.date_to || '…'}` : '',
+    (search.kinds || []).filter(k => !archiveOnly || k !== 'dvd').map(k => L('search.kind.' + k)).join(', ')
+  ].filter(Boolean).join(' · ');
+}
 async function loadFilms() {
   if (!films.box) return;
   const request = ++filmRequest, pid = films.pid, box = films.box;
@@ -1554,9 +1575,18 @@ function renderFilms() {
         <div class="space-y-3 text-theme-xs">
           <label class="block font-semibold">${L('film.customTitle')}
             <input id="filmTitle" maxlength="120" class="${searchSelect('mt-1 w-full')}"
-              placeholder="${esc(filmPeople(films.groups) || L('film.autoTitle'))}" value="${esc(films.title)}">
+              placeholder="${esc(filmPeople(films.groups) || L(films.search ? 'film.searchTitle' : 'film.autoTitle'))}" value="${esc(films.title)}">
           </label>
-          ${groupEditor(films)}
+          ${films.search ? `<div class="space-y-2">
+            <b>${L('film.searchScope')}</b>
+            <p>${esc(filmSearchSummary(films.search))}</p>
+            <p class="text-gray-500 dark:text-gray-400">${L('film.scopeHelp')}</p>
+          </div>` : groupEditor(films)}
+          ${films.groups.length ? `<div>
+            <label class="flex items-center gap-2"><input id="filmPrefer" type="checkbox" ${films.prefer ? 'checked' : ''}>
+              ${L('film.prefer')}</label>
+            <p class="mt-1 text-gray-500 dark:text-gray-400">${L('film.preferHelp')}</p>
+          </div>` : ''}
           <div><div class="mb-1 font-semibold text-gray-700 dark:text-gray-200">${L('film.length')}</div>
             <div class="flex flex-wrap gap-1.5">${['short', 'medium', 'long', '5min', '10min', '15min'].map(l => `<button type="button" data-film-len="${l}" class="${o.length === l ? BTN_PRIMARY : BTN}" aria-pressed="${o.length === l}">${L('film.len.' + l)}</button>`).join('')}</div>
             ${o.length.endsWith('min') ? `<p class="mt-1 text-gray-500 dark:text-gray-400">${L('film.extended')}</p>` : ''}</div>
@@ -1577,7 +1607,7 @@ function renderFilms() {
   box.innerHTML = `
     <div class="mb-2 flex items-center gap-3">
       <h4 id="filmHeading" class="text-theme-sm font-semibold text-gray-700 dark:text-gray-200">${L('film.title', { n: films.list.length })}</h4>
-      ${films.open ? '' : `<button id="filmNew2" class="${films.pid ? BTN : BTN_PRIMARY}">${L('film.make')}</button>`}
+      ${films.open || !films.pid ? '' : `<button id="filmNew2" class="${BTN}">${L('film.make')}</button>`}
     </div>
     ${panel}
     <div id="filmCards" class="grid gap-3 lg:grid-cols-2">${films.list.map(filmCard).join('')}</div>
@@ -1587,7 +1617,7 @@ function renderFilms() {
 function filmCard(f) {
   const live = f.status === 'QUEUED' || f.status === 'RUNNING', p = f.params || {};
   const names = filmPeople(filmGroups(f)), timing = p.timing;
-  const what = [p.people_mode ? L('match.' + p.people_mode) : '', L('film.len.' + (p.length || 'medium')),
+  const what = [p.search && esc(filmSearchSummary(p.search)), p.prefer_selected && L('film.prefer'), !p.search && p.people_mode ? L('match.' + p.people_mode) : '', L('film.len.' + (p.length || 'medium')),
     p.date_from || p.date_to ? `${p.date_from || '…'}–${p.date_to || '…'}` : '',
     f.music ? '♪ ' + esc(f.music.title) : p.music ? L('film.musicRandom') : L('film.noMusic')].filter(Boolean).join(' · ');
   return `
@@ -1597,7 +1627,7 @@ function filmCard(f) {
         <b class="text-gray-800 dark:text-white/90">${esc(f.title || '')}</b>
         <span class="text-gray-500">${fmtStamp(f.created_at)}${f.duration ? ' · ' + fmtLen(f.duration) : ''}${f.pieces ? ' · ' + L('film.pieces', { n: f.pieces }) : ''}</span>
       </div>
-      ${names === f.title ? '' : `<div class="text-theme-xs text-gray-500">${esc(names)}</div>`}
+      ${!names || p.search || names === f.title ? '' : `<div class="text-theme-xs text-gray-500">${esc(names)}</div>`}
       <div class="mt-0.5 text-theme-xs text-gray-400">${what}</div>
       ${timing ? `<details class="mt-1 text-theme-xs text-gray-500 dark:text-gray-400">
         <summary class="cursor-pointer">${L('film.settings')}</summary>
@@ -1637,6 +1667,7 @@ onFilmEvent('input', e => {
 });
 onFilmEvent('change', e => {
   if (editGroup(e, films)) { renderFilms(); return; }
+  if (e.target.id === 'filmPrefer') { films.prefer = e.target.checked; previewFilm(); return; }
   if (e.target.name === 'filmMusic') films.pick = e.target.value;
   else if (e.target.id === 'filmFrom') films.opts.from = e.target.value;
   else if (e.target.id === 'filmTo') films.opts.to = e.target.value;
@@ -1673,14 +1704,14 @@ onFilmEvent('click', e => {
     return;
   }
   if (t.id === 'filmGo') {
-    if (!pid) return;
+    if (!pid && !films.search) return;
     const o = films.opts, ownerBox = films.box;
     if (!o.sources.length) { alert(L('film.needSource')); return; }
     if (o.from && o.to && o.from > o.to) { alert(L('film.badPeriod')); return; }
     t.disabled = true;
     personAction(async () => {
       try {
-        await postJSON(`/api/persons/${pid}/memories`, { ...filmFilters(),
+        await postJSON(filmEndpoint(), { ...filmFilters(),
           title: films.title.trim(), music: window.desktopClient ? null : films.pick || null });
       } finally { t.disabled = false; }
       if (films.box !== ownerBox || !t.isConnected) return;
@@ -2684,7 +2715,8 @@ function editGroup(event, state) {
 
 function filmFilters() {
   const o = films.opts;
-  return { ...groupOptions(films), timing: filmTiming(), length: o.length, sources: o.sources, date_from: o.from || null, date_to: o.to || null };
+  return { ...groupOptions(films), search: films.search, prefer_selected: films.prefer && !!films.groups.length,
+    timing: filmTiming(), length: o.length, sources: o.sources, date_from: o.from || null, date_to: o.to || null };
 }
 let filmCountTimer;
 function previewFilm() {
@@ -2692,7 +2724,7 @@ function previewFilm() {
   const box = $('#filmCount'), go = $('#filmGo');
   if (!box || !go) return;
   const pid = filmOwner(), params = filmFilters();
-  if (!pid) { box.textContent = L('film.choose'); go.disabled = true; return; }
+  if (!pid && !films.search) { box.textContent = L('film.choose'); go.disabled = true; return; }
   box.textContent = params.sources.length ? L('loading') : L('film.needSource');
   go.disabled = true;
   if ($('#filmTiming input:invalid')) {
@@ -2702,7 +2734,7 @@ function previewFilm() {
   if (!params.sources.length) return;
   filmCountTimer = setTimeout(async () => {
     try {
-      const result = await postJSON(`/api/persons/${pid}/memories/preview`, params);
+      const result = await postJSON(filmEndpoint(true), params);
       if (box !== $('#filmCount') || JSON.stringify(params) !== JSON.stringify(filmFilters())) return;
       const years = [...new Set([...result.years, films.opts.from, films.opts.to].filter(Boolean))].sort();
       films.years = years;
@@ -2721,11 +2753,13 @@ function previewFilm() {
   }, 250);
 }
 
-async function openFilmEditor(source = null) {
+async function openFilmEditor(source = null, search = null) {
   const p = source?.params || {};
-  films.groups = source ? filmGroups(source).map(g => [...g]) : films.pid ? [[films.pid]] : [];
+  films.search = search || p.search || null;
+  films.prefer = p.prefer_selected === true;
+  films.groups = films.search ? (films.search.people_groups || []).map(g => [...g]) : source ? filmGroups(source).map(g => [...g]) : films.pid ? [[films.pid]] : [];
   films.title = p.custom_title || '';
-  films.mode = p.people_mode || 'moment';
+  films.mode = films.groups.length ? films.search?.people_mode || p.people_mode || 'moment' : 'moment';
   films.opts = {
     length: p.length || 'medium',
     sources: mediaSources.filter(k => !p.sources || p.sources.includes(k)),
@@ -2820,12 +2854,13 @@ async function runSearch(limit = 300) {
   }
   srch.busy = true; view.innerHTML = `<p class="text-theme-sm text-gray-400">${L('search.searching')}</p>`;
   try {
-    const result = await postJSON('/api/vision/search' + wsQS(), { ...searchParams(), limit });
+    const filters = searchParams();
+    const result = await postJSON('/api/vision/search' + wsQS(), { ...filters, limit });
     if (request !== searchRequest) return;
     if (archiveOnly) {
       for (const item of result.results) if (item.kind === 'dvd') item.kind = 'video';
     }
-    srch.res = result;
+    srch.res = { ...result, filters };
   } catch (e) {
     if (request === searchRequest) view.innerHTML = `<p class="text-error-500">${esc(e.message)}</p>`;
     return;
@@ -2845,6 +2880,7 @@ function renderResults() {
     <div class="mb-3 flex flex-wrap items-center gap-3 text-theme-xs text-gray-500">
       <span>${L('match.count', res)}${res.total > res.results.length ? ' · ' + L('search.shown', { n: res.results.length }) : ''}</span>
       ${res.total > res.results.length ? `<button id="searchMore" class="${BTN}">${L('match.more')}</button>` : ''}
+      <button id="searchFilm" type="button" class="${BTN_PRIMARY}">${L('film.make')}</button>
       <button id="searchAddAll" class="${BTN}">${L('search.addAll')}</button>
     </div>
     <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">${res.results.map((r, i) => {
@@ -2939,6 +2975,11 @@ $('#searchForm').addEventListener('click', e => {
   srch.q = $('#searchQ').value.trim(); renderSearchForm(); runSearch();
 });
 $('#searchView').addEventListener('click', e => {
+  if (e.target.id === 'searchFilm' && srch.res?.filters) {
+    pendingFilmSearch = srch.res.filters;
+    location.hash = 'films';
+    return;
+  }
   if (e.target.id === 'searchMore') { runSearch(srch.res.results.length + 300); return; }
   const pl = e.target.closest('[data-res-play]');
   if (pl) { playResult(srch.res.results[+pl.dataset.resPlay], +pl.dataset.at); return; }

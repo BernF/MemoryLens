@@ -1291,12 +1291,13 @@ class JobStore:
             d[k] = json.loads(d[k]) if d[k] else None
         return d
 
-    def memory_add(self, workspace: str, person_id: int, title: str, params: dict) -> int:
+    def memory_add(self, workspace: str, person_id: int, title: str, params: dict, *, plan=None) -> int:
         with self._lock:
             return int(self._conn.execute(
-                "INSERT INTO memories (workspace, person_id, created_at, updated_at, status, progress, title, params) "
-                "VALUES (?,?,?,?,'QUEUED',0,?,?)",
-                (workspace, person_id, now(), now(), title, json.dumps(params, ensure_ascii=False))).lastrowid)
+                "INSERT INTO memories (workspace, person_id, created_at, updated_at, status, progress, title, params, plan) "
+                "VALUES (?,?,?,?,'QUEUED',0,?,?,?)",
+                (workspace, person_id, now(), now(), title, json.dumps(params, ensure_ascii=False),
+                 json.dumps(plan) if plan is not None else None)).lastrowid)
 
     def memory_update(self, memory_id: int, **fields) -> None:
         cols = [c for c in fields if c in self._MEM_COLS and c not in ("id", "person_id", "workspace")]

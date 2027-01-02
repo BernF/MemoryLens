@@ -24,6 +24,8 @@ through Openverse (api.openverse.org), and the operator's own files in
 """
 from __future__ import annotations
 
+from collections import Counter
+
 import json
 import math
 import random
@@ -311,7 +313,7 @@ def film_timing(values, mode=None):
     return timing
 
 
-def candidates(config, store, person: dict, *, mode=None, preview=False, timing=None) -> list[dict]:
+def candidates(config, store, person: dict, *, mode=None, preview=False, timing=None, rows=None) -> list[dict]:
     """Preview uses catalog metadata without opening each original on network storage."""
     from . import media_library as ml
     maximum = timing["maximum"] if timing else MAX_PIECE
@@ -323,12 +325,12 @@ def candidates(config, store, person: dict, *, mode=None, preview=False, timing=
     docs, out = {}, []
     for sc in person.get("scenes", []):
         key = (sc["tape_id"], sc["scene_id"])
-        q = quality.get(key, 0.0)
+        q = quality.get(key, sc.get("score") or 1.0)
         date = sc.get("date") if sc.get("date") and sc.get("date") != "unknown" else None
         base = {"tape_id": sc["tape_id"], "scene_id": sc["scene_id"], "date": date, "time": sc.get("time")}
         if sc["tape_id"] == ml.MEDIA_TAPE:
-            row = store.media_get(int(sc["scene_id"]))
-            if not row or row["status"] != "ready":
+            row = (rows.get(int(sc["scene_id"])) if rows is not None else store.media_get(int(sc["scene_id"])))
+            if not row or row.get("status", "ready") != "ready":
                 continue
             if row["kind"] == "photo":
                 out.append({**base, "kind": "photo", "path": row["path"], "start": 0.0, "length": photo,
@@ -347,17 +349,20 @@ def candidates(config, store, person: dict, *, mode=None, preview=False, timing=
             kind = "dv"
         if not path or (not preview and not Path(path).exists()) or dur < MIN_PIECE:
             continue
-        for a, b in sc.get("segments") or []:
-            seen = b - a + 1
+        windows = sc.get("moments")
+        if windows is None:
+            windows = [(a, b + 1) for a, b in sc.get("segments") or []]
+        for a, end in windows:
+            seen = end - a
             if mode == "strict":
                 length = min(maximum, seen, dur - a)
                 if length >= MIN_PIECE:
                     out.append({**base, "kind": kind, "path": str(path), "start": a, "length": length,
                                 "duration": dur, "strict_end": a + length, "score": q})
                 continue
-            centre = (a + b + 1) / 2
+            centre = (a + end) / 2
             if timing:
-                left, right = max(0, a - timing["before"]), min(dur, b + 1 + timing["after"])
+                left, right = max(0, a - timing["before"]), min(dur, end + timing["after"])
                 length = min(maximum, right - left)
                 if length < MIN_PIECE - 1e-8:
                     continue
@@ -368,7 +373,52 @@ def candidates(config, store, person: dict, *, mode=None, preview=False, timing=
                 start = min(max(0.0, centre - length / 2), max(0.0, dur - length))
             out.append({**base, "kind": kind, "path": str(path), "start": round(start, 2), "length": round(length, 2),
                         "duration": dur, "score": q * math.sqrt(min(1.0, seen / 4))})
+    return disjoint_windows(out, maximum)
+
+
+def disjoint_windows(items, maximum):
+    """Merge overlapping padded shots or split the shared time once at its midpoint."""
+    previous, out = {}, []
+    for item in sorted(items, key=lambda c: c["start"]):
+        c = dict(item)
+        if c["kind"] != "photo":
+            last = previous.get(c["path"])
+            if last:
+                stop = last["start"] + last["length"]
+                end = c["start"] + c["length"]
+                if c["start"] < stop:
+                    if end <= stop or end - last["start"] <= maximum:
+                        last["length"] = max(end, stop) - last["start"]
+                        if "strict_end" in last:
+                            last["strict_end"] = max(end, stop)
+                        last["score"] = max(last["score"], c["score"])
+                        continue
+                    cut = round((stop + c["start"]) / 2, 3)
+                    if min(cut - last["start"], end - cut) < MIN_PIECE:
+                        # Too short to make two usable clips. Keep the stronger match.
+                        if c["score"] > last["score"]:
+                            last.update(c)
+                        continue
+                    last["length"] = cut - last["start"]
+                    if "strict_end" in last:
+                        last["strict_end"] = cut
+                    c.update(start=cut, length=end - cut)
+            previous[c["path"]] = c
+        out.append(c)
     return out
+
+
+def prefer_selected(store, workspace, groups, pool):
+    """Rank by faces active in this specific clip, including unnamed detections."""
+    keys = {(c["tape_id"], c["scene_id"]) for c in pool}
+    people = store.face_scene_people(workspace=workspace, keys=keys)
+    selected = set().union(*groups)
+    for c in pool:
+        tracks = people.get((c["tape_id"], c["scene_id"]), {})
+        a, b = c["start"], c["start"] + c["length"]
+        active = {pid for pid, times in tracks.items() if c["kind"] == "photo"
+                  or any(t < b and t + 1 > a for t in times)}
+        c["preferred"] = active <= selected and all(active.intersection(g) for g in groups)
 
 
 def filtered(cands, sources, date_from, date_to):
@@ -392,14 +442,14 @@ def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozense
     rnd = random.Random(seed)
     pool = filtered(cands, sources, date_from, date_to)
     if sum(1 for c in pool if c["date"]) >= 6:
-        pool = [c for c in pool if c["date"]]                      # undated only when there's nothing else
+        pool = [c for c in pool if c["date"] or c.get("preferred")]
     for c in pool:
         c["_s"] = c["score"] * rnd.uniform(0.7, 1.0) * (0.4 if _key(c) in avoid else 1.0)
     if not pool:
         return []
     bucket = _bucket_key([c["date"] for c in pool if c["date"]] or ["0000"])
     buckets: dict[str, list[dict]] = {}
-    for c in sorted(pool, key=lambda c: -c["_s"]):
+    for c in sorted(pool, key=lambda c: (not c.get("preferred"), -c["_s"])):
         buckets.setdefault(bucket(c["date"]) if c["date"] else "?", []).append(c)
     has_video = any(c["kind"] != "photo" for c in pool)
     picked, per_scene, total, photos = [], {}, 0.0, 0
@@ -409,13 +459,12 @@ def pick(cands: list[dict], target_s: float, *, seed: int, avoid: set = frozense
         live = [b for b, cs in buckets.items() if cs]
         if not live:
             break
-        b = min(live, key=lambda b: (taken_in[b], -buckets[b][0]["_s"]))
+        b = min(live, key=lambda b: (not buckets[b][0].get("preferred"), taken_in[b], -buckets[b][0]["_s"]))
         c = buckets[b].pop(0)
         sk = (c["tape_id"], c["scene_id"])
-        if per_scene.get(sk, 0) >= 2 or any(
-                (p["tape_id"], p["scene_id"]) == sk and abs(p["start"] - c["start"]) < 10 for p in picked):
+        if per_scene.get(sk, 0) >= 2:
             continue
-        if c["kind"] == "photo" and has_video and photos >= max(2, 0.4 * (len(picked) + 1)):
+        if c["kind"] == "photo" and not c.get("preferred") and has_video and photos >= max(2, 0.4 * (len(picked) + 1)):
             if target_s > LENGTHS["long"]:
                 reserve.append(c)
             continue
@@ -484,6 +533,17 @@ def fit_to_beats(items: list[dict], period: float | None, offset: float, music_s
             if d < MIN_PIECE:
                 continue
         out.append({**c, "d": round(d, 3)})
+    # Legacy saved plans and beat rounding can reintroduce overlap on remix.
+    starts = {}
+    for c in sorted(out, key=lambda item: -item["start"]):
+        if c["kind"] == "photo":
+            continue
+        if c["path"] in starts:
+            gap = math.floor((starts[c["path"]] - c["start"]) * FPS + 1e-8) / FPS
+            c["d"] = min(c["d"], gap)
+        if c["d"] >= MIN_PIECE:
+            starts[c["path"]] = c["start"]
+    out = [c for c in out if c["kind"] == "photo" or c["d"] >= MIN_PIECE]
     if music_s and not timing:
         budget = music_s - END_S + XFADE - offset
         while out and total_length(out) > budget:
@@ -762,6 +822,7 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
     work.mkdir(parents=True)
     pre = (["nice", "-n", "15"] if nice and shutil.which("nice") else [])
     report = progress or (lambda f: None)
+    source_counts = Counter(c["path"] for c in plan)
     try:
         # Align the boundaries of joined batches to output frames. Round strict
         # clips down so their final frame never extends beyond detected overlap.
@@ -783,7 +844,8 @@ def render(config, plan: list[dict], out: Path, *, title: str, subtitle: str, mu
             if c["kind"] == "photo":
                 still = work / f"still{i:03d}.jpg"
                 photo_still(Path(c["path"]), still, w, h)
-            elif i and not timing and "strict_end" not in c:
+            elif (i and not timing and "strict_end" not in c
+                  and source_counts[c["path"]] == 1):
                 c = {**c, "start": _quiet_start(c["path"], c["start"])}
             part = work / f"p{i:03d}.mkv"
             subprocess.run(pre + _piece_cmd(c, part, cap, w=w, h=h, still=still), check=True, capture_output=True)

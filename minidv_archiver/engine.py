@@ -414,11 +414,12 @@ class Engine:
     def memories_of(self, person_id: int) -> list[dict]:
         return [self._memory_public(m) for m in self.store.memories_of(person_id)]
 
-    def _film_options(self, person_id, opts):
+    def _film_options(self, person_id, opts, *, search_workspace=None):
         from . import memories as mem, people_filter
         groups, mode = people_filter.parse(opts)
-        p = self.store.face_person(person_id)
-        if not p:
+        p = ({"workspace": search_workspace, "name": "Search results"}
+             if search_workspace and not groups else self.store.face_person(person_id))
+        if not p or (search_workspace and p["workspace"] != search_workspace):
             raise ValueError("Person not found")
         length = opts.get("length") if opts.get("length") in mem.LENGTHS else "medium"
         sources = [x for x in (opts.get("sources") or ["dv", "video", "photo"]) if x in ("dv", "video", "photo")]
@@ -444,6 +445,8 @@ class Engine:
             params.update(people_groups=groups, people_mode=mode)
             if len(names) > 1:
                 title = " & ".join(" / ".join(names[pid] for pid in group) for group in groups)
+        if opts.get("prefer_selected") is True and (groups or person_id):
+            params["prefer_selected"] = True
         if "timing" in opts:
             params["timing"] = mem.film_timing(opts["timing"], params.get("people_mode"))
         custom = opts.get("title", "")
@@ -461,12 +464,20 @@ class Engine:
             person = mem.shared_appearances(self.store, groups, mode)
         else:
             person = faces.person_detail(self.store, person_id) or {}
-        return mem.candidates(self.config, self.store, person, mode=mode, preview=preview, timing=params.get("timing"))
+        pool = mem.candidates(self.config, self.store, person, mode=mode, preview=preview, timing=params.get("timing"))
+        if params.get("prefer_selected"):
+            mem.prefer_selected(self.store, self.store.face_person(person_id)["workspace"],
+                                groups or [[person_id]], pool)
+        return pool
 
     def preview_memory(self, person_id, opts):
-        from . import memories as mem, people_filter
         _, params, _ = self._film_options(person_id, opts)
         candidates = self._film_candidates(person_id, params, preview=True)
+        return self._film_preview(params, candidates)
+
+    @staticmethod
+    def _film_preview(params, candidates):
+        from . import memories as mem, people_filter
         years = sorted({c["date"][:4] for c in candidates if c["date"]})
         pool = mem.filtered(candidates, params["sources"], params["date_from"], params["date_to"])
         scenes = {(c["tape_id"], c["scene_id"]): c["kind"] for c in pool}
@@ -478,6 +489,55 @@ class Engine:
             plan = mem.long_plan(pool, seconds, seed=0, period=None if timing else 1, timing=timing)
             result.update(estimated_seconds=round(mem.total_length(plan, fade)) if plan else 0, pieces=len(plan))
         return result
+
+    def search_film(self, workspace, opts, vision_call, *, preview):
+        """Resolve the complete search on the API host. Never accept clip paths from clients."""
+        from . import media_library as ml, memories as mem, people_filter, spoken_search
+        query = opts.get("search")
+        if not isinstance(query, dict):
+            raise ValueError("Missing search filters")
+        query = {k: query[k] for k in ("speech", "q", "tags", "not_tags", "kinds", "date_from",
+                                      "date_to", "people_groups", "people_mode", "without", "sort") if k in query}
+        for key in ("speech", "q", "date_from", "date_to", "sort"):
+            if query.get(key) is not None and not isinstance(query[key], str):
+                raise ValueError("Invalid search text")
+        for key in ("tags", "not_tags", "kinds", "without"):
+            values = query.get(key, [])
+            if not isinstance(values, list) or any(type(v) is not (int if key == "without" else str) for v in values):
+                raise ValueError("Invalid search filters")
+        groups, mode = people_filter.parse(query)
+        owner = groups[0][0] if groups else 0  # Workspace film without a person.
+        _, params, title = self._film_options(owner, dict(opts, people_groups=groups, people_mode=mode),
+                                             search_workspace=workspace)
+        params["search"] = query
+        params.setdefault("timing", mem.film_timing({}, mode if groups else None))
+        request = dict(query, workspace=workspace, _film=True)
+        if (query.get("speech") or "").strip():
+            if not spoken_search.status(self.config):
+                raise ValueError("Speech index unavailable")
+            results = spoken_search.search(self.config, self.store, request, vision_call)
+        else:
+            results = vision_call("/search", request)
+        scenes = results["results"]
+        ids = [int(s["scene_id"]) for s in scenes if s["tape_id"] == ml.MEDIA_TAPE]
+        rows = self.store.search_media(workspace, ids, {"photo", "video"}, "", "")
+        pool = mem.candidates(self.config, self.store, {"scenes": scenes}, preview=True,
+                              timing=params["timing"], mode=mode if groups else None,
+                              rows={r["id"]: r for r in rows})
+        if params.get("prefer_selected"):
+            mem.prefer_selected(self.store, workspace, groups, pool)
+        if preview:
+            return self._film_preview(params, pool)
+        pool = mem.filtered(pool, params["sources"], params["date_from"], params["date_to"])
+        # Freeze just the selected clips before queuing. The converter does not need
+        # a vision service, and later searches cannot change a queued film.
+        plan = mem.long_plan(pool, mem.LENGTHS[params["length"]], seed=params["seed"],
+                             period=None, timing=params["timing"])
+        if len(plan) < 2:
+            raise ValueError("Too few distinct moments to make a film")
+        mid = self.store.memory_add(workspace, owner, title, params, plan=plan)
+        self._enqueue_memory(mid)
+        return self._memory_public(self.store.memory_get(mid))
 
     def create_memory(self, person_id: int, opts: dict) -> dict:
         p, params, title = self._film_options(person_id, opts)

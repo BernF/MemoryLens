@@ -413,8 +413,13 @@ class Handler(BaseHTTPRequestHandler):
                                                       [int(i) for i in ids or []]))
             if path == "/api/basket/export":
                 return self.json(ENGINE.basket_export(workspace_q(self.path)), 202)
+            if path in ("/api/memories/search", "/api/memories/search/preview"):
+                preview = path.endswith("/preview")
+                result = ENGINE.search_film(workspace_q(self.path), self.body(), vision_call, preview=preview)
+                return self.json(result, 200 if preview else 202)
             if path == "/api/vision/search":
                 b = self.body()
+                b.pop("_film", None)
                 b["workspace"] = (parse_qs(urlparse(self.path).query).get("workspace") or [None])[0] or "default"
                 if (b.get("speech") or "").strip():
                     from .spoken_search import search, status

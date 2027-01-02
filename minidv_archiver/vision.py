@@ -841,18 +841,25 @@ class VisionService:
                 if h["times"] or want:
                     spans = [(max(a, x), min(b, y)) for a, b in spans for x, y, _ in moments
                              if max(a, x) < min(b, y)]
-                pad = 1 if mode == "moment" else 0
+                pad = 1 if mode == "moment" and not p.get("_film") else 0
                 end = it["duration"] or float("inf")
                 moments = _merge([(max(0, a - pad), min(end, b + pad), 0.0)
                                   for a, b in spans if a < end], 0)
                 if not moments:
                     continue
+            if p.get("_film"):
+                # Keep every match, without card details, display padding or page limits.
+                out.append(dict(tape_id=k[0], scene_id=k[1], date=it["date"], time=it["time"],
+                                score=h["score"], moments=[[a, b] for a, b, _ in moments]))
+                continue
             out.append({"tape_id": k[0], "scene_id": k[1], "kind": it["kind"], "date": it["date"], "time": it["time"],
                         "label": it["label"], "name": it.get("name"), "scene_index": it.get("scene_index"),
                         "media_id": it.get("media_id"), "media_kind": it.get("media_kind"),
                         "duration": round(it["duration"] or 0, 2), "score": round(h["score"], 4),
                         "moments": [[round(a, 1), round(b, 1)] for a, b, _ in moments][:12],
                         "tags": sorted({r[0] for r in tags.get(k, [])})})
+        if p.get("_film"):
+            return {"results": out}
         if q and p.get("sort") != "date":
             out.sort(key=lambda r: -r["score"])
         else:

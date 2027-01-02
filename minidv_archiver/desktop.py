@@ -14,7 +14,7 @@ READ = re.compile(
     r"|vision/(?:status|tags|frame/(?:%40|@)media/[0-9]+/[0-9]+(?:\.[0-9]+)?\.jpg)"
     r"|memories(?:/[0-9]+/(?:file|poster))?)"
 )
-FILM = re.compile(r"/api/persons/[0-9]+/memories(?:/preview)?")
+FILM = re.compile(r"/api/(?:persons/[0-9]+/memories|memories/search)(?:/preview)?")
 PERSON = re.compile(r"/api/persons/[0-9]+")
 DATE = re.compile(r"/api/media/[0-9]+/date")
 
