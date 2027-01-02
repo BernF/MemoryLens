@@ -51,7 +51,11 @@ def test_desktop_access(client):
             assert request(path, method)[0] == 403
     assert request("/api/persons/1/memories", "POST", Origin="null")[0] == 403
     assert request("/api/persons/1/memories", "POST", '{"music":"auto"}')[0] == 403
+    assert request("/api/memories/search", "POST", '{"music":"auto"}')[0] == 403
     assert not engine.mock_calls
+    engine.search_film.return_value = {"pieces": 3}
+    assert request("/api/memories/search/preview", "POST")[0] == 200
+    assert request("/api/memories/search", "POST")[0] == 202
     assert request("/api/persons/1/memories", "POST")[0] == 202
     listener.allow_dates = True
     assert request("/api/media/1/date", "POST", '{"date":null,"whole":true}')[0] == 403

@@ -21,6 +21,7 @@ def test_speech(tmp_path):
         return spoken_search.search(cfg, store, dict(speech=text, workspace="default", **opts), None)
 
     assert search()["total"] == 1
+    assert search(_film=True)["results"][0]["moments"] == [[20, 23]]
     assert search()["results"][0]["moments"] == [[19, 25]]
     assert search()["results"][0]["snippets"] == ["Call the phone"]
     assert search("phone the call")["total"] == 0

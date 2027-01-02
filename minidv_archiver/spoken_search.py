@@ -112,6 +112,7 @@ def search(config, store, p, vision_call):
             # Visual criteria apply to the video. Speech determines playback time.
             params = dict(p, kinds=sorted(kinds), limit=len(rows), people_groups=[], **{"with": []})
             params.pop("speech")
+            params.pop("_film", None)
             visual = {(r["tape_id"], r["scene_id"]): r for r in vision_call("/search", params)["results"]}
             keys &= visual.keys()
         people = store.face_scene_people(workspace=ws, keys=keys)
@@ -131,6 +132,15 @@ def search(config, store, p, vision_call):
                 continue
             item = cat[key]
             end = item["duration"] or float("inf")
+            if p.get("_film"):
+                # Film timing adds the chosen before/after padding exactly once.
+                moments = [[max(0, a), min(end, b)] for _, a, b, _ in hits]
+                if groups and mode == "strict":
+                    moments = [[max(a, x), min(b, y)] for a, b in moments for x, y in spans
+                               if max(a, x) < min(b, y)]
+                results.append(dict(tape_id=key[0], scene_id=key[1], date=item["date"], time=item["time"],
+                                    score=hits[0][0], moments=moments))
+                continue
             results.append(dict(tape_id=key[0], scene_id=key[1], kind=item["kind"], date=item["date"],
                                 time=item["time"], label=item["label"], name=item["name"], media_id=mid,
                                 media_kind="video", duration=item["duration"], score=round(hits[0][0], 3),
@@ -138,6 +148,8 @@ def search(config, store, p, vision_call):
                                 tags=visual.get(key, {}).get("tags", []),
                                 moments=[[max(0, a-1), min(end, b+2)] for _, a, b, _ in hits[:12]],
                                 snippets=[text for _, _, _, text in hits[:12]]))
+    if p.get("_film"):
+        return {"results": results}
     results.sort(key=lambda r: (r["date"] or "9999", r["time"] or "", r["media_id"]))
     if p.get("sort") != "date":
         results.sort(key=lambda r: -r["score"])

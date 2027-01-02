@@ -321,6 +321,15 @@ def test_people_groups_search_preview_and_render(tmp_path, monkeypatch):
     assert (clip["start"], clip["strict_end"]) == (1, 4)
     assert mem.fit_to_beats([clip], 2, 0, None)[0]["d"] == 3
 
+    def call(path, query):
+        return svc.search(query)
+
+    film_opts = {"search": opts, "prefer_selected": True}
+    film = engine.search_film("default", film_opts, call, preview=False)
+    assert film["person_id"] == 1 and film["params"]["prefer_selected"]
+    assert all(c["preferred"] for c in store.memory_get(film["id"])["plan"])
+    assert engine.search_film("default", film_opts, call, preview=True)["pieces"] == 2
+
 
 def test_search_uses_metadata_and_targeted_face_queries(tmp_path, monkeypatch):
     cfg = Config(storage=tmp_path)
@@ -463,3 +472,34 @@ def test_subsecond_clip_keeps_quality_filter(tmp_path, pattern, expected):
     assert len(frames) == expected
     if frames:
         assert frames[0][0] == 0
+
+
+@needs_ffmpeg
+def test_film_from_full_visual_search_without_a_person(tmp_path, vocab, monkeypatch):
+    from minidv_archiver import memories as mem
+    from minidv_archiver.engine import Engine
+    cfg, store, _, ids = _library(tmp_path)
+    svc = vision.VisionService(cfg, store, encoder=FakeEncoder())
+    svc.index_once()
+    engine = Engine(cfg, role="api")
+
+    def call(path, query):
+        assert path == "/search" and query["workspace"] == "default"
+        return svc.search(query)
+
+    filters = {"q": "red", "tags": ["red"], "limit": 1, "workspace": "other", "path": "/ignored"}
+    opts = {"search": filters, "timing": {"before": 0, "after": 0}}
+    preview = engine.search_film("default", opts, call, preview=True)
+    assert (preview["pieces"], preview["photos"], preview["videos"]) == (2, 1, 1)
+    monkeypatch.setattr(mem, "W", 320)
+    monkeypatch.setattr(mem, "H", 180)
+    film = engine.search_film("default", opts, call, preview=False)
+    assert film["params"]["search"] == {"q": "red", "tags": ["red"]}
+    assert film["person_id"] == 0 and "plan" not in film
+    assert not engine.film_gallery("other")
+    saved = engine.store.memory_get(film["id"])
+    clip = next(c for c in saved["plan"] if c["kind"] == "video")
+    assert clip["start"] == 0 and clip["length"] == 4
+    engine._render_memory({"memory_id": film["id"]}, lambda _: None)
+    assert engine.memory_file(film["id"]).exists()
+    assert engine.search_film("default", film["params"], call, preview=True) == preview

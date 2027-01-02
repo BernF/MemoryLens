@@ -339,3 +339,31 @@ def test_timing_photos():
         items = mem.fit_to_beats([photo], period, 0, None, timing=mem.film_timing({"sync": sync}))
         assert items[0]["d"] == expected
     assert mem.total_length([{"d": 1}, {"d": 8}], 2) == 10.5
+
+
+def test_overlap_merges_or_splits_and_beat_fit_never_repeats():
+    first = _cand(1, "2010", start=4, length=20)
+    second = dict(first, start=16)
+    merged = mem.disjoint_windows([second, first], 35)
+    assert [(c["start"], c["length"]) for c in merged] == [(4, 32)]
+    clips = mem.disjoint_windows([first, second, dict(second, start=17, length=4)], 20)
+    assert [(c["start"], c["length"]) for c in clips] == [(4, 16), (20, 16)]
+    nearby = [dict(first, start=0, length=4), dict(first, start=5, length=4)]
+    assert len(mem.pick(mem.disjoint_windows(nearby, 10), 50, seed=1)) == 2
+    for plan in (clips, [first, second]):
+        a, b = mem.fit_to_beats(plan, 1, 0, None)
+        assert a["start"] + a["d"] <= b["start"]
+
+
+def test_prefer_selected_counts_unnamed_faces_at_clip_time():
+    from types import SimpleNamespace
+    pool = [_cand(1, "2000", start=0), _cand(1, "2000", start=20),
+            _cand(2, "2001", kind="photo"), _cand(3, "2002", kind="photo")]
+    tracks = {("T", "s1"): {1: [0, 20], 3: [1, 21], None: [22]},
+              ("T", "s2"): {2: [0], 3: [0]},
+              ("T", "s3"): {1: [0], 3: [0], 99: [0]}}
+    store = SimpleNamespace(face_scene_people=lambda **kw: tracks)
+    mem.prefer_selected(store, "default", [[1, 2], [3]], pool)
+    assert [c["preferred"] for c in pool] == [True, False, True, False]
+    assert all(c["preferred"] for c in mem.pick(pool, 5, seed=5))
+    assert len(mem.pick(pool, 100, seed=5)) == 4
